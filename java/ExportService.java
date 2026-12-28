@@ -313,7 +313,7 @@ public final class ExportService extends Service {
                     out.println("file '"+part.getName()+"'");
                 }
             }
-            ff(new String[]{"-y","-f","concat","-safe","1","-i",list.getPath(),"-c","copy",dest.getPath()},length,x->report.accept(.96+.04*x));
+            ff(new String[]{"-y","-f","concat","-safe","1","-protocol_whitelist","file,pipe,crypto,data,concat,subfile,saf","-i",list.getPath(),"-c","copy",dest.getPath()},length,x->report.accept(.96+.04*x));
         }
     }
     static void ff(String[] args,double duration,DoubleConsumer progress)throws Exception{

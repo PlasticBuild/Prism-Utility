@@ -28,6 +28,7 @@ public class Main extends Activity {
     int bg,panel,soft,ink,muted,accent,pad,wide,page;
     boolean light,expanded;
     SharedPreferences prefs;
+    Updates updates;
     String tool="convert",pickKey="",section="";
     final ArrayList<String> sources=new ArrayList<>();
     final HashMap<String,String> opts=new HashMap<>();
@@ -78,7 +79,7 @@ public class Main extends Activity {
         getWindow().getInsetsController().setSystemBarsAppearance(light?bars:0,bars);
     }
     @Override public void onCreate(Bundle b){
-        super.onCreate(b);prefs=getSharedPreferences("settings",0);getWindow().setDecorFitsSystemWindows(false);
+        super.onCreate(b);updates=new Updates(this);prefs=getSharedPreferences("settings",0);getWindow().setDecorFitsSystemWindows(false);
         if(b!=null){tool=b.getString("tool","convert");page=b.getInt("page");pickKey=b.getString("key","");sources.addAll(b.getStringArrayList("sources"));parse(b.getString("opts","{}"));expanded=b.getBoolean("expanded");section=b.getString("section","");}
         else if(running)page=4;
         draw(false);if(b==null)incoming(getIntent());
@@ -88,7 +89,9 @@ public class Main extends Activity {
         super.onSaveInstanceState(b);b.putInt("page",page);b.putString("tool",tool);b.putString("key",pickKey);b.putStringArrayList("sources",sources);b.putString("opts",new JSONObject(opts).toString());b.putBoolean("expanded",expanded);b.putString("section",section);
     }
     @Override public void onConfigurationChanged(Configuration c){super.onConfigurationChanged(c);draw(true);}
-    @Override protected void onDestroy(){generation++;workers.shutdownNow();ui.removeCallbacksAndMessages(null);super.onDestroy();}
+    @Override protected void onResume(){super.onResume();updates.onResume();}
+    @Override protected void onPause(){updates.onPause();super.onPause();}
+    @Override protected void onDestroy(){updates.close();generation++;workers.shutdownNow();ui.removeCallbacksAndMessages(null);super.onDestroy();}
     @Override protected void onNewIntent(Intent i){super.onNewIntent(i);incoming(i);}
     void incoming(Intent i){
         if("progress".equals(i.getAction())){if(running||!status.isEmpty())go(4);else go(1);return;}
@@ -264,8 +267,12 @@ public class Main extends Activity {
         hint("Exports can continue in the background. When an edit needs software processing, Prism uses FFmpeg.");
         row("Hardware encoders","Inspect",()->info("On this device",Hardware.summary()));
         row("Notifications","Android settings",()->startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName())));
+        title("Updates");
+        row("Automatic update checks",updates.automatic()?"On":"Off",()->{updates.setAutomatic(!updates.automatic());refresh();});
+        row("Check for updates","GitHub",updates::check);
+        hint("Checks GitHub for new stable releases when opened, at most once per day. Installation is optional.");
         title("Prism Utility");
-        hint("0.1.0  ·  PlasticBuild\nVideo and audio processing runs on this device. Prism has no internet permission.");
+        hint("0.2.0  ·  PlasticBuild\nAll conversion and document processing runs locally. Internet access is for release checks and downloads.");
         row("Open source","Credits",()->info("Credits","Prism Utility • PlasticBuild\nRust planner and Android MediaCodec\nFFmpegKit Maintained 8.1.9 full GPL\nRipple AI Build 84 • document workspace and local utilities\nBentoPDF and VERT • see the credits in PDF Tools\nGson and ZXing • Apache 2.0\nKotlin standard library • Apache 2.0"));
         row("Source code","GitHub",()->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/PlasticBuild/Prism-Utility")));}catch(Exception e){toast("github.com/PlasticBuild/Prism-Utility");}});
     }

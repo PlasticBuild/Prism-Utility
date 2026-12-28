@@ -109,7 +109,7 @@ final class Media implements AutoCloseable {
 
     private static JSONObject probe(String path) {
         try {
-            MediaInformation details = FFprobeKit.getMediaInformation(path).getMediaInformation();
+            MediaInformation details = FFprobeKit.getMediaInformationFromCommand("-v error -hide_banner -print_format json -show_format -show_streams -show_chapters -protocol_whitelist file,pipe,crypto,data,concat,subfile,saf -i \"" + path + "\"").getMediaInformation();
             return details == null ? null : details.getAllProperties();
         } catch (RuntimeException ignored) {
             // Attachments such as stand-alone subtitle files can lack media metadata.

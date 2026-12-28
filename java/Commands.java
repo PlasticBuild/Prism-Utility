@@ -313,7 +313,7 @@ public final class Commands {
     private void open(String path, double start, double length) {
         if (start>0) add("-ss",num(start));
         if (length>0) add("-t",num(length));
-        add("-i",path);
+        add("-protocol_whitelist","file,pipe,crypto,data,concat,subfile,saf","-i",path);
     }
     private String map(boolean complex, boolean video, String source, List<String> filters) {
         String type=video?"video":"audio";

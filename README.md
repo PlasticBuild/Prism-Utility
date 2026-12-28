@@ -1,8 +1,8 @@
 # Prism Utility
 
-An offline Android toolbox for phones and foldables. Prism combines a video and audio editor with the PDF workspace and local utilities from [Ripple AI](https://github.com/PlasticBuild/Ripple-AI).
+An Android toolbox with offline conversion tools for phones and foldables. Prism combines a video and audio editor with the PDF workspace and local utilities from [Ripple AI](https://github.com/PlasticBuild/Ripple-AI).
 
-**0.1.0 • ARM64 test build • Android 12L or newer**
+**0.2.0 • ARM64 test build • Android 12L or newer**
 
 ### What you can do
 
@@ -18,7 +18,7 @@ Select a tile, choose one or more files, then tap **Preview** or **Export**. For
 
 The Rust planner chooses among eligible routes, estimates size, and orders batches. Compatible conversions can copy streams without re-encoding. Straightforward MP4 exports can use Android MediaCodec and OpenGL ES for hardware encoding and scaling. FFmpeg handles complex filters, unsupported combinations and software fallback. Available hardware encoders depend on the device. Look under **Settings → Hardware encoders**.
 
-Prism uses Android's document picker and a foreground service for media exports. It requests no internet permission. The document workspace runs inside Android System WebView. Large jobs can require significant free storage for temporary output and source staging.
+Prism uses Android's document picker and a foreground service for media exports. Internet access is limited by design to GitHub release checks and downloads; media processing uses local inputs and PDF network requests are blocked. The optional updater checks once per day on foreground entry. Settings → Check for updates also checks manually. Before installation Prism checks the release SHA-256, package name, version and signing certificate. Android asks for permission and confirmation. The document workspace runs inside Android System WebView. Large jobs can require significant free storage for temporary output and source staging.
 
 ### Test-build limits
 
@@ -38,7 +38,7 @@ rustup target add --toolchain 1.90.0 aarch64-linux-android
 RUSTUP_TOOLCHAIN=1.90.0 bash assemble.sh
 ```
 
-The signed APK is written to `out/arm64-v8a/Prism-0.1.0.apk`. The script creates a local test identity in the ignored `.cache` folder. Keep that identity for your own upgrades. To use your own keystore, set `KEYSTORE` and `PASSFILE` to absolute paths before building. Never commit those files.
+The signed APK is written to `out/arm64-v8a/Prism-Utility-0.2.0.apk`. The script creates a local test identity in the ignored `.cache` folder. Keep that identity for your own upgrades. To use your own keystore, set `KEYSTORE` and `PASSFILE` to absolute paths before building. Never commit those files.
 
 ### Tests
 

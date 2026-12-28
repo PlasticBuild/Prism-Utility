@@ -108,6 +108,13 @@ public final class PdfActivity extends Activity {
         s.setAllowFileAccessFromFileURLs(false);
         s.setAllowUniversalAccessFromFileURLs(false);
         s.setBlockNetworkLoads(true);
+        android.webkit.ServiceWorkerController sw=android.webkit.ServiceWorkerController.getInstance();
+        sw.getServiceWorkerWebSettings().setBlockNetworkLoads(true);
+        sw.getServiceWorkerWebSettings().setAllowContentAccess(false);
+        sw.getServiceWorkerWebSettings().setAllowFileAccess(false);
+        sw.setServiceWorkerClient(new android.webkit.ServiceWorkerClient(){
+            @Override public WebResourceResponse shouldInterceptRequest(WebResourceRequest r){return error(403);}
+        });
         s.setCacheMode(WebSettings.LOAD_NO_CACHE);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         s.setGeolocationEnabled(false);

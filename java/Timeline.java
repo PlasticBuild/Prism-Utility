@@ -244,7 +244,7 @@ public final class Timeline {
                 temp=File.createTempFile("prism_wave_",".raw",a.getCacheDir());
                 File raw=temp;
                 String path="file".equals(uri.getScheme())?uri.getPath():FFmpegKitConfig.getSafParameterForRead(a,uri);
-                String[] args={"-v","error","-nostdin","-y","-i",path,"-map","0:a:0","-ac","1","-ar","2000","-f","s16le",raw.getPath()};
+                String[] args={"-v","error","-nostdin","-y","-protocol_whitelist","file,pipe,crypto,data,concat,subfile,saf","-i",path,"-map","0:a:0","-ac","1","-ar","2000","-f","s16le",raw.getPath()};
                 session=FFmpegKit.executeWithArgumentsAsync(args, done -> {
                     try {
                         if (closed || !ReturnCode.isSuccess(done.getReturnCode())) return;
