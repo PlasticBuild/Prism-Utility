@@ -1,0 +1,12 @@
+out/
+lib/
+.cache/
+*.jar
+*.apk
+*.idsig
+*.p12
+*.pass
+*.jks
+*.keystore
+local.properties
+.idea/

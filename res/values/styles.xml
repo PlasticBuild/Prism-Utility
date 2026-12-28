@@ -1,0 +1,10 @@
+<resources>
+<style name="Prism" parent="@android:style/Theme.Material.NoActionBar">
+<item name="android:windowBackground">#1C1C20</item>
+<item name="android:colorAccent">#C0B4FF</item>
+<item name="android:fontFamily">sans</item>
+<item name="android:windowNoTitle">true</item>
+<item name="android:navigationBarColor">@android:color/transparent</item>
+<item name="android:statusBarColor">@android:color/transparent</item>
+</style>
+</resources>

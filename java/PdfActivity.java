@@ -1,0 +1,484 @@
+package com.plasticbuild.prism;
+
+import android.app.*;
+import android.content.*;
+import android.content.res.AssetManager;
+import android.graphics.*;
+import android.net.Uri;
+import android.os.*;
+import android.provider.OpenableColumns;
+import android.text.TextUtils;
+import android.view.*;
+import android.webkit.*;
+import android.widget.*;
+import org.json.*;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.zip.GZIPInputStream;
+
+/** One private, offline PDF workspace. No document is served by the asset router. */
+public final class PdfActivity extends Activity {
+    private static final String ROOT="https://prism.invalid/", PREFIX="offline-pdf/";
+    private static final int PICK=35;
+    private static final long MAX=512L*1024*1024;
+    private final ExecutorService io=Executors.newSingleThreadExecutor();
+    private final String nonce=UUID.randomUUID().toString();
+    private final Receiver receiver=new Receiver();
+    private final ArrayDeque<Pending> outputs=new ArrayDeque<>();
+    private volatile boolean closed;
+    private boolean prompting;
+    private Map<String,String> aliases;
+    private WebView web;
+    private TextView title;
+    private ProgressBar loading;
+    private ValueCallback<Uri[]> picker;
+    private File work;
+    private AlertDialog prompt,copyPrompt;
+
+    private int dp(int x){return Math.round(x*getResources().getDisplayMetrics().density);}
+    private void tell(String s){
+        runOnUiThread(()->{if(!closed&&!isFinishing()) Toast.makeText(this,s,Toast.LENGTH_LONG).show();});
+    }
+    private TextView button(String label,String desc,Runnable action){
+        TextView t=new TextView(this);
+        t.setText(label);
+        t.setContentDescription(desc);
+        t.setTextSize(label.equals("‹")?35:15);
+        t.setGravity(Gravity.CENTER);
+        t.setTextColor(0xffc8baff);
+        t.setOnClickListener(v->action.run());
+        return t;
+    }
+    @Override protected void onCreate(Bundle state){
+        super.onCreate(state);
+        work=new File(getCacheDir(),"pdf-"+nonce);
+        if(!work.mkdirs()){tell("Cannot create a temporary PDF folder.");finish();return;}
+        LinearLayout root=new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(0xff1c1c20);
+        root.setOnApplyWindowInsetsListener((v,w)->{
+            Insets i=w.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
+            v.setPadding(i.left,i.top,i.right,i.bottom);
+            return WindowInsets.CONSUMED;
+        });
+        LinearLayout bar=new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.addView(button("‹","Back",this::back),dp(54),-1);
+        title=new TextView(this);
+        title.setText("PDF tools");
+        title.setSingleLine(true);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(17);
+        bar.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        bar.addView(button("Tools","All PDF tools",()->web.loadUrl(ROOT+"index.html")),dp(62),-1);
+        bar.addView(button("Close","Close workspace",this::finish),dp(64),-1);
+        root.addView(bar,-1,dp(52));
+        loading=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+        root.addView(loading,-1,dp(3));
+        try{
+            web=new WebView(this);
+            configure();
+            root.addView(web,new LinearLayout.LayoutParams(-1,0,1));
+            setContentView(root);
+            String path=getIntent().getStringExtra("path");
+            if(path==null)path="index.html";
+            if(path.startsWith("/"))path=path.substring(1);
+            if(path.startsWith(PREFIX))path=path.substring(PREFIX.length());
+            if(!path.matches("[a-zA-Z0-9_-]+(?:[.]html)?"))path="index.html";
+            if(!path.endsWith(".html"))path+=".html";
+            web.loadUrl(ROOT+path);
+        }catch(RuntimeException ex){
+            tell("Update Android System WebView to use the offline PDF tools.");
+            finish();
+        }
+    }
+
+    private static boolean local(Uri url){
+        return url!=null && "https".equals(url.getScheme()) && "prism.invalid".equals(url.getEncodedAuthority());
+    }
+    @SuppressWarnings("deprecation")
+    private void configure(){
+        WebSettings s=web.getSettings();
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        s.setAllowFileAccessFromFileURLs(false);
+        s.setAllowUniversalAccessFromFileURLs(false);
+        s.setBlockNetworkLoads(true);
+        s.setCacheMode(WebSettings.LOAD_NO_CACHE);
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        s.setGeolocationEnabled(false);
+        s.setJavaScriptCanOpenWindowsAutomatically(false);
+        s.setSupportMultipleWindows(false);
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setBuiltInZoomControls(true);
+        s.setDisplayZoomControls(false);
+        web.setBackgroundColor(0xff111827);
+        web.setSaveEnabled(false);
+        web.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
+        web.addJavascriptInterface(receiver,"PrismFiles");
+        web.setWebViewClient(new WebViewClient(){
+            @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){
+                if(closed||!local(r.getUrl())||!("GET".equals(r.getMethod())||"HEAD".equals(r.getMethod())))
+                    return error(403);
+                return serve(r.getUrl(),"HEAD".equals(r.getMethod()));
+            }
+            @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest req){
+                if(local(req.getUrl()))return false;
+                String scheme=req.getUrl().getScheme();
+                if(!req.isForMainFrame()&&("blob".equals(scheme)||"data".equals(scheme)))return false;
+                if(req.isForMainFrame())tell("External links are disabled in the offline PDF tools.");
+                return true;
+            }
+            @Override public void onPageStarted(WebView v,String url,Bitmap image){
+                loading.setVisibility(View.VISIBLE);
+                loading.setProgress(0);
+                receiver.reset();
+            }
+            @Override public void onPageFinished(WebView v,String url){
+                loading.setVisibility(View.INVISIBLE);
+                if(local(Uri.parse(url)))v.evaluateJavascript("if(window.__prismReady)window.__prismReady()",null);
+            }
+            @Override public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail detail){
+                tell("The document workspace closed. Try a smaller file or fewer pages.");
+                if(v.getParent() instanceof ViewGroup)((ViewGroup)v.getParent()).removeView(v);
+                v.destroy(); web=null;finish();return true;
+            }
+        });
+        web.setWebChromeClient(new WebChromeClient(){
+            @Override public void onProgressChanged(WebView v,int p){loading.setProgress(p);}
+            @Override public void onReceivedTitle(WebView v,String text){
+                String label=text==null?"":text.replaceAll("(?i)\\s*[-|·–—]*\\s*Ripple\\s*$","").trim();
+                title.setText(label.isEmpty()?"PDF tools":label);
+            }
+            @Override public boolean onShowFileChooser(WebView v,ValueCallback<Uri[]> callback,FileChooserParams params){
+                if(picker!=null)picker.onReceiveValue(null);
+                picker=callback;
+                try{
+                    Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                            .setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE,params.getMode()==FileChooserParams.MODE_OPEN_MULTIPLE);
+                    LinkedHashSet<String> types=new LinkedHashSet<>();
+                    for(String spec:params.getAcceptTypes())for(String part:spec.split(",")){
+                        String value=part.trim().toLowerCase(Locale.ROOT);
+                        if(value.startsWith("."))value=MimeTypeMap.getSingleton().getMimeTypeFromExtension(value.substring(1));
+                        if(value!=null&&value.matches("[a-z0-9*+.-]+/[a-z0-9*+._-]+"))types.add(value);
+                    }
+                    if(types.size()==1)i.setType(types.iterator().next());
+                    else if(!types.isEmpty())i.putExtra(Intent.EXTRA_MIME_TYPES,types.toArray(new String[0]));
+                    startActivityForResult(i,PICK);
+                }catch(RuntimeException e){picker.onReceiveValue(null);picker=null;tell("No file picker available.");}
+                return true;
+            }
+        });
+        web.setDownloadListener((url,agent,disposition,type,length)->{
+            if(url!=null&&(url.startsWith("blob:"+ROOT)||url.startsWith("data:"))&&url.length()<1048576){
+                String name=URLUtil.guessFileName(url,disposition,type);
+                web.evaluateJavascript("window.__prismSave && window.__prismSave("+JSONObject.quote(url)+","+JSONObject.quote(name)+")",null);
+            }else tell("Use the document tool’s export button to save a local copy.");
+        });
+    }
+    @Override protected void onActivityResult(int request,int result,Intent data){
+        super.onActivityResult(request,result,data);
+        if(request!=PICK||picker==null)return;
+        ValueCallback<Uri[]> cb=picker;picker=null;
+        if(result!=RESULT_OK||data==null){cb.onReceiveValue(null);return;}
+        LinkedHashSet<Uri> selected=new LinkedHashSet<>();
+        if(data.getData()!=null)selected.add(data.getData());
+        ClipData clip=data.getClipData();
+        if(clip!=null)for(int i=0;i<clip.getItemCount()&&selected.size()<=32;i++)selected.add(clip.getItemAt(i).getUri());
+        if(selected.isEmpty()||selected.size()>32){tell("Select between 1 and 32 documents.");cb.onReceiveValue(null);return;}
+        for(Uri u:selected)if(u==null||!"content".equals(u.getScheme())){cb.onReceiveValue(null);return;}
+        cb.onReceiveValue(selected.toArray(new Uri[0]));
+    }
+
+    private static String read(InputStream src)throws IOException{
+        try(InputStream in=src;ByteArrayOutputStream bytes=new ByteArrayOutputStream()){
+            byte[] b=new byte[16384];
+            for(int n;(n=in.read(b))!=-1;){if(bytes.size()+n>2*1024*1024)throw new IOException();bytes.write(b,0,n);}
+            return bytes.toString("UTF-8");
+        }
+    }
+    private synchronized String asset(String path){
+        if(path.equals("libreoffice-wasm/soffice.wasm.gz")||path.equals("libreoffice-wasm/soffice.data.gz"))
+            return PREFIX+path.substring(0,path.length()-3)+".ripple-gzip";
+        if(path.equals("wasm/ocr/lang-data/eng.traineddata.gz")) return "ocr-quality/eng.traineddata";
+        if(path.equals("wasm/ocr/lang-data/tur.traineddata.gz")) return "ocr-quality/tur.traineddata";
+        if(aliases==null){
+            aliases=new HashMap<>();
+            try {
+                JSONArray map=new JSONObject(read(getAssets().open(PREFIX+"ripple-shared-assets.json"))).getJSONArray("aliases");
+                for(int i=0;i<map.length();i++){
+                    JSONObject pair=map.getJSONObject(i);
+                    aliases.put(pair.getString("requestPath"),pair.getString("canonicalSource"));
+                }
+            }catch(Exception ignored){}
+        }
+        return PREFIX+aliases.getOrDefault(path,path);
+    }
+    private static String mime(String path){
+        if(path.endsWith(".wasm.gz")||path.endsWith(".wasm"))return "application/wasm";
+        if(path.endsWith(".gz"))return "application/octet-stream";
+        String ext=path.substring(path.lastIndexOf('.')+1).toLowerCase(Locale.ROOT);
+        switch(ext){
+            case "html":case "htm":return "text/html";
+            case "js":case "cjs":case "mjs":return "text/javascript";
+            case "json":case "map":return "application/json";
+            case "css":return "text/css";
+            case "svg":return "image/svg+xml";
+            case "ttf":case "otf":case "woff":case "woff2":return "font/"+ext;
+            case "txt":case "md":case "csv":return "text/plain";
+            case "pdf":return "application/pdf";
+            default:
+                String type=MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
+                return type!=null?type:path.startsWith("notices/runtime/")?"text/plain":"application/octet-stream";
+        }
+    }
+    private static Map<String,String> headers(){
+        Map<String,String> headers=new HashMap<>();
+        headers.put("Cache-Control","no-store");
+        headers.put("X-Content-Type-Options","nosniff");
+        headers.put("Cross-Origin-Opener-Policy","same-origin");
+        headers.put("Cross-Origin-Embedder-Policy","require-corp");
+        headers.put("Cross-Origin-Resource-Policy","same-origin");
+        headers.put("Document-Isolation-Policy","isolate-and-require-corp");
+        headers.put("Referrer-Policy","no-referrer");
+        headers.put("X-DNS-Prefetch-Control","off");
+        headers.put("Content-Security-Policy","default-src 'self' blob: data:; connect-src 'self' blob: data:; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' blob: data:; frame-src 'self' blob: data:; object-src 'self' blob: data:; base-uri 'self'; form-action 'none'");
+        return headers;
+    }
+    private static WebResourceResponse error(int code){
+        String text=code==403?"Forbidden":"Not Found";
+        return new WebResourceResponse("text/plain","UTF-8",code,text,headers(),new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)));
+    }
+    private WebResourceResponse serve(Uri url,boolean head){
+        String path=url.getPath(), raw=url.getEncodedPath();
+        if(path==null||!path.startsWith("/")||raw==null||raw.toLowerCase(Locale.ROOT).contains("%2f")||
+                path.contains("%")||path.contains("\\")||path.contains("//")||path.matches("(?s).*\\p{Cc}.*"))return error(403);
+        path=path.substring(1);
+        for(String part:path.split("/"))if(part.equals("..")||part.equals("."))return error(403);
+        if(path.isEmpty()||path.endsWith("/"))path+="index.html";
+        String[] candidates=path.substring(path.lastIndexOf('/')+1).contains(".")?new String[]{path}:new String[]{path,path+".html",path+"/index.html"};
+        for(String candidate:candidates){
+            String physical=asset(candidate);
+            InputStream input=null;
+            try{
+                input=getAssets().open(physical,AssetManager.ACCESS_STREAMING);
+                String type=mime(candidate);
+                if(head){input.close();input=new ByteArrayInputStream(new byte[0]);}
+                else if(physical.endsWith(".ripple-gzip"))input=new GZIPInputStream(input,65536);
+                else if(type.equals("text/html")){
+                    String html=read(input);
+                    String script="<script>"+BRIDGE.replace("__TOKEN__",nonce)+"</script>";
+                    int offset=html.toLowerCase(Locale.ROOT).indexOf("<head");
+                    if(offset>=0)offset=html.indexOf('>',offset)+1;
+                    if(offset<=0)offset=0;
+                    input=new ByteArrayInputStream((html.substring(0,offset)+script+html.substring(offset)).getBytes(StandardCharsets.UTF_8));
+                }
+                return new WebResourceResponse(type,type.startsWith("text/")||type.equals("application/json")?"UTF-8":null,200,"OK",headers(),input);
+            }catch(IOException e){if(input!=null)try{input.close();}catch(IOException ignored){}}
+        }
+        return error(404);
+    }
+
+    // Install before the PDF tools. Capture attached and detached download
+    // anchors, including FileSaver's synthetic dispatchEvent click. Capture the
+    // Blob itself before the producer can revoke its object URL.
+    private static final String BRIDGE="""
+        (() => {
+          'use strict';
+          if (location.origin !== 'https://prism.invalid') return;
+          const native=window.PrismFiles, key='__TOKEN__', blobs=new Map();
+          let tail=Promise.resolve(), queued=0;
+          const make=URL.createObjectURL.bind(URL), revoke=URL.revokeObjectURL.bind(URL);
+          URL.createObjectURL=function(blob){ const u=make(blob);if(blob instanceof Blob)blobs.set(u,blob);return u; };
+          URL.revokeObjectURL=function(u){ blobs.delete(String(u));return revoke(u); };
+          const read = b => new Promise((resolve,reject) => {
+            const reader=new FileReader();
+            reader.onload=()=>resolve(reader.result.split(',')[1]);
+            reader.onerror=reader.onabort=()=>reject(Error('Read failed'));
+            reader.readAsDataURL(b);
+          });
+          function save(url,name) {
+            if(typeof url!=='string'||!(url.startsWith('blob:'+location.origin+'/')||url.startsWith('data:')))return false;
+            if(queued>=32){native.failed(key);return true;}
+            const source=blobs.has(url) ? Promise.resolve(blobs.get(url)) : fetch(url).then(r=>r.blob()).catch(()=>null);
+            queued++;
+            tail=tail.then(async ()=>{
+              const b=await source;
+              if(!b||!native.begin(key,String(name||'Document'),b.type||'',b.size))throw Error('Begin failed');
+              try {
+                let seq=0;
+                for(let off=0;off<b.size;off+=49152){
+                  if(!native.append(key,seq++,await read(b.slice(off,off+49152))))throw Error('Chunk failed');
+                }
+                if(!native.complete(key))throw Error('Incomplete export');
+              }catch(e){native.abort(key);throw e;}
+            }).catch(()=>native.failed(key)).finally(()=>queued--);
+            return true;
+          }
+          window.__prismSave=save;
+          // Prefer WebView's normal focused clipboard. Some WebView builds lack
+          // async clipboard support. The fallback can only request a confirmed
+          // write, never read back clipboard contents.
+          try {
+            const api=navigator.clipboard||{};
+            const write=api.writeText && api.writeText.bind(api);
+            const copy=async text=>{
+              if(write){try{return await write(text);}catch(_){}}
+              if(!native.copyText(key,String(text)))throw Error('Clipboard unavailable');
+            };
+            if(!navigator.clipboard)Object.defineProperty(navigator,'clipboard',{value:api});
+            Object.defineProperty(api,'writeText',{configurable:true,value:copy});
+          } catch(_) {}
+          const anchor=HTMLAnchorElement.prototype, click=anchor.click, dispatch=anchor.dispatchEvent;
+          const consume=a=>a && a.hasAttribute('download') && save(a.href,a.download);
+          anchor.click=function(...args){if(!consume(this))return click.apply(this,args);};
+          anchor.dispatchEvent=function(e){if(e.type==='click'&&consume(this))return false;return dispatch.call(this,e);};
+          document.addEventListener('click',e=>{
+            if(consume(e.target?.closest?.('a[download]'))){e.preventDefault();e.stopImmediatePropagation();}
+          },true);
+          window.__prismReady=()=>{
+            const open=window.open;
+            window.open=(url,...args)=>save(String(url),'Document')?null:open.call(window,url,...args);
+          };
+        })();
+        """;
+
+    private static final class Pending {
+        final File file;
+        final String name,mime;
+        final long size;
+        Pending(File file,String name,String mime,long size){
+            this.file=file;this.name=name;this.mime=mime;this.size=size;
+        }
+    }
+
+    /** A write-only interface. JavaScript cannot supply a path or publish files. */
+    public final class Receiver {
+        private Pending item;
+        private FileOutputStream sink;
+        private long total,written;
+        private int count,next;
+        private boolean valid(String key){return !closed&&nonce.equals(key);}
+        @JavascriptInterface public synchronized boolean begin(String key,String raw,String type,long bytes){
+            if(!valid(key)||item!=null||count>=32||bytes<=0||bytes>MAX-total||raw==null||raw.length()>1024)return false;
+            String name=raw.replaceAll("[\\p{Cc}\\p{Cf}/\\\\:*?\"<>|]","_").trim().replaceFirst("^[. ]+","");
+            if(name.isEmpty())name="Document";
+            if(type==null)type="";
+            String mime=type.split(";",2)[0].trim().toLowerCase(Locale.ROOT);
+            if(mime.length()>125||!mime.matches("[a-z0-9_+.-]+/[a-z0-9_+.-]+"))mime="application/octet-stream";
+            int dot=name.lastIndexOf('.');
+            String ext=dot>0?name.substring(dot+1).toLowerCase(Locale.ROOT):"";
+            if(ext.isEmpty()){
+                String guessed=MimeTypeMap.getSingleton().getExtensionFromMimeType(mime);
+                if(guessed!=null)name+="."+guessed;
+            } else if(mime.equals("application/octet-stream")){
+                String guessed=MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
+                if(guessed!=null)mime=guessed;
+            }
+            // Keep the extension even when Android must shorten a long display name.
+            if(name.length()>110)name=name.substring(0,90)+"_"+name.substring(name.length()-18);
+            try{
+                File file=File.createTempFile("result-",".part",work);
+                item=new Pending(file,name,mime,bytes);
+                total+=bytes;count++;written=0;next=0;
+                sink=new FileOutputStream(file);
+                return true;
+            }catch(IOException ex){reset();return false;}
+        }
+        @JavascriptInterface public synchronized boolean append(String key,int sequence,String encoded){
+            if(!valid(key)||item==null||sequence!=next||encoded==null||encoded.length()>65536)return false;
+            try{
+                byte[] b=Base64.getDecoder().decode(encoded);
+                if(b.length==0||b.length>49152||written+b.length>item.size)return false;
+                sink.write(b);written+=b.length;next++;return true;
+            }catch(IOException|IllegalArgumentException ex){reset();return false;}
+        }
+        @JavascriptInterface public synchronized boolean complete(String key){
+            if(!valid(key)||item==null||written!=item.size)return false;
+            try{
+                sink.close();
+                Pending ready=item;
+                sink=null;item=null;
+                runOnUiThread(()->{if(closed)discard(ready);else{outputs.add(ready);confirm();}});
+                return true;
+            }catch(IOException ex){reset();return false;}
+        }
+        @JavascriptInterface public boolean copyText(String key,String text){
+            if(!valid(key)||text==null||text.isEmpty()||text.length()>200000)return false;
+            runOnUiThread(()->{
+                if(closed||isFinishing()||copyPrompt!=null&&copyPrompt.isShowing())return;
+                String preview=text.length()>180?text.substring(0,180)+"…":text;
+                copyPrompt=new AlertDialog.Builder(PdfActivity.this).setTitle("Copy text to clipboard?")
+                        .setMessage(preview).setNegativeButton("Cancel",null)
+                        .setPositiveButton("Copy",(d,i)->{
+                            try{getSystemService(android.content.ClipboardManager.class)
+                                    .setPrimaryClip(ClipData.newPlainText("PDF text",text));}
+                            catch(RuntimeException e){tell("The clipboard is unavailable.");}
+                        }).show();
+            });
+            return true;
+        }
+        @JavascriptInterface public void abort(String key){if(valid(key))reset();}
+        @JavascriptInterface public void failed(String key){if(valid(key))tell("Could not prepare the export. Save one file at a time, up to 512 MiB.");}
+        synchronized void reset(){
+            if(sink!=null)try{sink.close();}catch(IOException ignored){}
+            if(item!=null)discard(item);
+            sink=null;item=null;
+        }
+        synchronized void discard(Pending p){
+            p.file.delete();total-=p.size;count--;
+            if(closed)work.delete();
+        }
+    }
+    private String folder(){return getSharedPreferences("settings",0).getString("tree","");}
+    private void confirm(){
+        if(prompting||outputs.isEmpty()||closed||isFinishing())return;
+        prompting=true;
+        Pending p=outputs.peek();
+        prompt=new AlertDialog.Builder(this)
+                .setTitle(folder().isEmpty()?"Save to Downloads/Prism?":"Save to your output folder?")
+                .setMessage(p.name+"\n"+android.text.format.Formatter.formatFileSize(this,p.size))
+                .setPositiveButton("Save",(d,i)->resolve(true))
+                .setNegativeButton("Discard",(d,i)->resolve(false))
+                .setOnCancelListener(d->resolve(false)).show();
+    }
+    private void resolve(boolean save){
+        if(closed||outputs.isEmpty())return;
+        prompt=null;
+        Pending p=outputs.remove();
+        if(!save){receiver.discard(p);prompting=false;confirm();return;}
+        io.execute(()->{
+            try{
+                LibraryView.save(this,p.file,p.name,p.mime,folder(),"Offline PDF tools",()->closed);
+                tell(folder().isEmpty()?"Saved to Downloads/Prism":"Saved to your output folder");
+            }catch(Exception ex){tell("Could not save this document. Check free storage and try again.");}
+            finally{receiver.discard(p);runOnUiThread(()->{prompting=false;confirm();});}
+        });
+    }
+    private void back(){if(web!=null&&web.canGoBack())web.goBack();else finish();}
+    @SuppressWarnings("deprecation") @Override public void onBackPressed(){back();}
+    @Override protected void onDestroy(){
+        closed=true;
+        if(prompt!=null)prompt.dismiss();
+        if(copyPrompt!=null)copyPrompt.dismiss();
+        if(picker!=null){picker.onReceiveValue(null);picker=null;}
+        if(web!=null){
+            web.stopLoading();
+            web.removeJavascriptInterface("PrismFiles");
+            if(web.getParent() instanceof ViewGroup)((ViewGroup)web.getParent()).removeView(web);
+            web.clearHistory();web.clearCache(true);web.destroy();web=null;
+            WebStorage.getInstance().deleteOrigin("https://prism.invalid");
+        }
+        receiver.reset();
+        while(!outputs.isEmpty())receiver.discard(outputs.remove());
+        io.shutdown();
+        if(work!=null)work.delete();
+        super.onDestroy();
+    }
+}
