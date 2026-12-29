@@ -43,7 +43,7 @@ public class Main extends Activity {
     int catalogTab=Dashboard.VIDEO,settingsOrigin;
     Dashboard dashboard;
     LibraryView.Browser browser;
-    AlertDialog fileDialog;
+    AlertDialog fileDialog,helpDialog;
     final Bundle fileState=new Bundle();
     boolean fromFiles;
     void exports(){
@@ -69,7 +69,7 @@ public class Main extends Activity {
         v.setFocusable(true);v.setOnClickListener(x->r.run());v.setForeground(new RippleDrawable(ColorStateList.valueOf(0x30978fff),null,round(Color.WHITE,18)));
     }
     TextView button(String s,boolean primary,Runnable run){
-        TextView t=text(s,15,primary?(light?Color.WHITE:0xff20154b):accent,true);t.setBackground(round(primary?accent:soft,24));
+        TextView t=text(s,15,primary?Appearance.onAccent(accent):accent,true);t.setBackground(round(primary?accent:soft,24));
         t.setGravity(Gravity.CENTER);pad(t,12,13);t.setMinHeight(dp(48));tap(t,run);return t;
     }
     View ico(int id,String desc,Runnable r){
@@ -85,7 +85,7 @@ public class Main extends Activity {
         panel=light?0xffffffff:theme.equals("AMOLED")?0xff151517:0xff2b2b30;
         soft=light?0xffe9e6f8:0xff393841;
         ink=light?0xff222130:0xfff4f3f8;muted=light?0xff625e71:0xffb7b6c2;
-        accent=light?0xff5941bc:0xffc2b5ff;
+        accent=Appearance.accent(this,light);
         int bars=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
         if(getWindow().getInsetsController()!=null)getWindow().getInsetsController().setSystemBarsAppearance(light?bars:0,bars);
     }
@@ -114,7 +114,7 @@ public class Main extends Activity {
     @Override public void onConfigurationChanged(Configuration c){super.onConfigurationChanged(c);draw(true);}
     @Override protected void onResume(){super.onResume();updates.onResume();if(browser!=null)browser.resume();}
     @Override protected void onPause(){updates.onPause();super.onPause();}
-    @Override protected void onDestroy(){if(fileDialog!=null)fileDialog.dismiss();updates.close();generation++;workers.shutdownNow();ui.removeCallbacksAndMessages(null);super.onDestroy();}
+    @Override protected void onDestroy(){if(fileDialog!=null)fileDialog.dismiss();if(helpDialog!=null)helpDialog.dismiss();updates.close();generation++;workers.shutdownNow();ui.removeCallbacksAndMessages(null);super.onDestroy();}
     @Override protected void onNewIntent(Intent i){super.onNewIntent(i);incoming(i);}
     void incoming(Intent i){
         if("progress".equals(i.getAction())){if(running||!status.isEmpty())go(4);else exports();return;}
@@ -274,6 +274,7 @@ public class Main extends Activity {
     void settings(){
         title("Appearance");
         row("Theme",prefs.getString("theme","Dark"),()->{String[] themes={"System","Light","Dark","AMOLED"};choose("Theme",themes,k->{prefs.edit().putString("theme",themes[k]).apply();refresh();});});
+        row("Accent color",prefs.getString("accent","Lavender"),this::chooseAccent);
         row("Default controls",prefs.getBoolean("advanced",false)?"Advanced":"Basic",()->{prefs.edit().putBoolean("advanced",!prefs.getBoolean("advanced",false)).apply();refresh();});
         title("Exports");
         engine(true);
@@ -286,10 +287,24 @@ public class Main extends Activity {
         row("Check for updates","GitHub",updates::check);
         hint("Checks GitHub for new stable releases when opened, at most once per day. Installation is optional.");
         title("Prism Utility");
-        hint("0.3.0  ·  PlasticBuild\nAll conversion and document processing runs locally. Internet access is for release checks and downloads.");
+        hint("0.3.1  ·  PlasticBuild\nAll conversion and document processing runs locally. Internet access is for release checks and downloads.");
         row("Open source","Credits",()->info("Credits","Prism Utility • PlasticBuild\nRust planner and Android MediaCodec\nFFmpegKit Maintained 8.1.9 full GPL\nRipple AI Build 84 • document workspace and local utilities\nBentoPDF and VERT • see the PDF component credits\nGson and ZXing • Apache 2.0\nKotlin standard library • Apache 2.0"));
         row("PDF component credits","Licenses",()->startActivity(new Intent(this,PdfActivity.class).putExtra("path","ripple-credits.html")));
+        row("Donate","Ko-fi",()->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://ko-fi.com/plasticbuild")));}catch(Exception e){info("Donate on Ko-fi","https://ko-fi.com/plasticbuild");}});
         row("Source code","GitHub",()->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/PlasticBuild/Prism-Utility")));}catch(Exception e){toast("github.com/PlasticBuild/Prism-Utility");}});
+    }
+    void chooseAccent(){
+        String[] names=Arrays.copyOf(Appearance.NAMES,Appearance.NAMES.length+1);
+        names[names.length-1]="Custom hex color…";
+        choose("Accent color",names,i->{
+            if(i<Appearance.NAMES.length){prefs.edit().putString("accent",names[i]).apply();refresh();}
+            else prompt("Custom accent","Hex color, e.g. #33AAFF",Appearance.hex(accent),value->{
+                String hex=value.trim();
+                if(!hex.startsWith("#"))hex="#"+hex;
+                if(!hex.matches("#[0-9a-fA-F]{6}")){toast("Enter six hexadecimal digits.");return;}
+                prefs.edit().putString("accent",hex.toUpperCase(Locale.ROOT)).apply();refresh();
+            });
+        });
     }
     void presets(){
         SharedPreferences p=getSharedPreferences(audio(tool)?"AudioPresets":"VideoPresets",0);

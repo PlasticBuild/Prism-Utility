@@ -41,6 +41,7 @@ public final class PdfActivity extends Activity {
     private ValueCallback<Uri[]> picker;
     private boolean rememberSelection;
     private File work;
+    private int bg,ink,accent;
     private AlertDialog prompt,copyPrompt;
 
     private int dp(int x){return Math.round(x*getResources().getDisplayMetrics().density);}
@@ -53,17 +54,24 @@ public final class PdfActivity extends Activity {
         t.setContentDescription(desc);
         t.setTextSize(label.equals("‹")?35:15);
         t.setGravity(Gravity.CENTER);
-        t.setTextColor(0xffc8baff);
+        t.setTextColor(accent);
         t.setOnClickListener(v->action.run());
         return t;
     }
     @Override protected void onCreate(Bundle state){
         super.onCreate(state);
+        boolean light=Appearance.light(this),amoled=Appearance.theme(this).equals("AMOLED");
+        bg=light?0xfff6f5fb:amoled?Color.BLACK:0xff1c1c20;
+        ink=light?0xff222130:0xfff4f3f8;
+        accent=Appearance.accent(this,light);
+        int bars=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+        getWindow().setDecorFitsSystemWindows(false);
+        if(getWindow().getInsetsController()!=null)getWindow().getInsetsController().setSystemBarsAppearance(light?bars:0,bars);
         work=new File(getCacheDir(),"pdf-"+nonce);
         if(!work.mkdirs()){tell("Cannot create a temporary PDF folder.");finish();return;}
         LinearLayout root=new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(0xff1c1c20);
+        root.setBackgroundColor(bg);
         root.setOnApplyWindowInsetsListener((v,w)->{
             Insets i=w.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
             v.setPadding(i.left,i.top,i.right,i.bottom);
@@ -77,12 +85,13 @@ public final class PdfActivity extends Activity {
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
         title.setTypeface(Typeface.DEFAULT_BOLD);
-        title.setTextColor(Color.WHITE);
+        title.setTextColor(ink);
         title.setTextSize(17);
         bar.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         bar.addView(button("Tools","Return to the tool list",this::finish),dp(70),-1);
         root.addView(bar,-1,dp(52));
         loading=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+        loading.setProgressTintList(android.content.res.ColorStateList.valueOf(accent));
         root.addView(loading,-1,dp(3));
         try{
             web=new WebView(this);
@@ -104,6 +113,17 @@ public final class PdfActivity extends Activity {
             tell("Update Android System WebView to use the offline PDF tools.");
             finish();
         }
+    }
+
+    private void themePage(WebView v){
+        boolean black=Appearance.theme(this).equals("AMOLED");
+        int bright=Appearance.accent(this,false);
+        int filled=Appearance.readable(bright,true,Color.WHITE);
+        String css=":root{"+(black?"--color-gray-900:#000;--color-gray-950:#000;--color-gray-800:#151517;":"")
+            +"--color-indigo-300:"+Appearance.hex(bright)+";--color-indigo-400:"+Appearance.hex(bright)
+            +";--color-indigo-500:"+Appearance.hex(bright)+";--color-indigo-600:"+Appearance.hex(filled)
+            +";--color-indigo-700:"+Appearance.hex(Appearance.mix(filled,Color.BLACK,.12f))+";}";
+        v.evaluateJavascript("(()=>{if(!document.body||window!==window.top)return;let s=document.getElementById('prism-appearance');if(!s){s=document.createElement('style');s.id='prism-appearance';document.head.appendChild(s);}s.textContent="+JSONObject.quote(css)+"})()",null);
     }
 
     private static boolean local(Uri url){
@@ -133,7 +153,7 @@ public final class PdfActivity extends Activity {
         s.setDomStorageEnabled(true);
         s.setBuiltInZoomControls(true);
         s.setDisplayZoomControls(false);
-        web.setBackgroundColor(0xff111827);
+        web.setBackgroundColor(Appearance.theme(this).equals("AMOLED")?Color.BLACK:0xff111827);
         web.setSaveEnabled(false);
         web.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
@@ -168,7 +188,10 @@ public final class PdfActivity extends Activity {
             }
             @Override public void onPageFinished(WebView v,String url){
                 loading.setVisibility(View.INVISIBLE);
-                if(local(Uri.parse(url)))v.evaluateJavascript("if(window.__prismReady)window.__prismReady()",null);
+                if(local(Uri.parse(url))){
+                    v.evaluateJavascript("if(window.__prismReady)window.__prismReady()",null);
+                    themePage(v);
+                }
                 if(url.equals(inputPage)&&url.equals(v.getUrl())&&!closed){
                     inputPage=null;
                     loadSelectedInput(v,url);

@@ -30,8 +30,13 @@ adb push out/samples/* /sdcard/Download/
 failed=0
 adb shell am instrument -w com.plasticbuild.prism.pages/.PagesTest | tee out/pages.log || failed=1
 grep -q 'PASS: all five' out/pages.log || failed=1
-for mode in files av1 pine pdf wide;do
+for mode in files av1 pine pdf wide spacing-wide spacing-phone spacing-compact spacing-no-access appearance help;do
     if [[ "$mode" == wide ]];then adb shell wm size 1200x900; sleep 2;fi
+    case "$mode" in
+        spacing-phone) adb shell wm size 411x1050; adb shell settings put system font_scale 1.3; sleep 2;;
+        spacing-compact) adb shell wm size 900x440; adb shell settings put system font_scale 1.0; sleep 2;;
+        spacing-no-access) adb shell wm size 411x1050; adb shell appops set --uid com.plasticbuild.prism MANAGE_EXTERNAL_STORAGE deny; sleep 2;;
+    esac
     echo "Running $mode"
     timeout 205 adb shell am instrument -w -e mode "$mode" com.plasticbuild.prism.pages/.FilesTest | tee "out/$mode.log" || failed=1
     if ! grep -q "PASS: mode $mode" "out/$mode.log";then

@@ -25,7 +25,7 @@ final class Dashboard extends LinearLayout {
     private final EditText search;
     private final CatalogAdapter adapter;
     private final ArrayList<Section> sections=new ArrayList<>();
-    private record Entry(String title,String keywords,int glyph,int color,Runnable launch){}
+    private record Entry(String title,String keywords,int glyph,int color,ToolHelp.Info help,Runnable launch){}
     private record Section(int tab,String group,List<Entry> tools){}
     private record Line(String title,boolean major,List<Entry> entries){}
     private boolean failed;
@@ -44,7 +44,7 @@ final class Dashboard extends LinearLayout {
             item.setSelected(active);item.setContentDescription(TITLES[i]);
             FrameLayout icon=new FrameLayout(a);
             icon.addView(new Glyph(a,ICONS[i],tint),new FrameLayout.LayoutParams(a.dp(23),a.dp(23),Gravity.CENTER));
-            if(active)(expanded?item:icon).setBackground(a.round(a.light?a.soft:0xff46405f,24));
+            if(active)(expanded?item:icon).setBackground(a.round(Appearance.mix(a.panel,a.accent,a.light?.13f:.22f),24));
             item.addView(icon,a.dp(expanded?28:Math.max(32,Math.min(54,(a.wide-8)/5-6))),a.dp(30));
             a.gap(item,expanded?7:3);
             TextView caption=a.text(expanded&&(i==PDF||i==PINE)?TITLES[i]:LABELS[i],expanded?14:12,active?a.ink:a.muted,active);
@@ -129,7 +129,7 @@ final class Dashboard extends LinearLayout {
             ArrayList<Entry> items=new ArrayList<>();
             for(int n=section==VIDEO?0:7;n<(section==VIDEO?7:11);n++){
                 final int i=n;
-                items.add(new Entry(Main.labels[i],Main.tools[i],i,Main.colors[i],()->{
+                items.add(new Entry(Main.labels[i],Main.tools[i],i,Main.colors[i],ToolHelp.media(i),()->{
                     a.reset(Main.tools[i]);a.go(3);a.pick("sources");
                 }));
             }
@@ -147,7 +147,7 @@ final class Dashboard extends LinearLayout {
                 case "Security & information" -> 32;
                 default -> 24;
             };
-            pdf.computeIfAbsent(group,key->new ArrayList<>()).add(new Entry(row[1],row[2],icon,0xffa7495d,()->{
+            pdf.computeIfAbsent(group,key->new ArrayList<>()).add(new Entry(row[1],row[2],icon,0xffa7495d,ToolHelp.pdf(row),()->{
                 a.startActivity(new Intent(a,PdfActivity.class).putExtra("path",row[2]));
             }));
         }
@@ -169,7 +169,7 @@ final class Dashboard extends LinearLayout {
                     Utility u=tools.get(i);if(!group.equals(u.getGroup()))continue;
                     final int index=i;
                     entries.add(new Entry(u.getLabel(),u.getOp().name().replace('_',' '),icon,
-                            u.getImage()?0xff147d78:0xff6253af,()->Pine.open(a,index)));
+                            u.getImage()?0xff147d78:0xff6253af,ToolHelp.pine(u),()->Pine.open(a,index)));
                 }
                 if(!entries.isEmpty()) sections.add(new Section(PINE,group,entries));
             }
@@ -250,6 +250,7 @@ final class Dashboard extends LinearLayout {
                 TextView label=a.text(entry.title,15,a.ink,false);label.setMinLines(2);
                 label.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE);
                 tile.addView(label,MATCH_PARENT,WRAP_CONTENT);a.tap(tile,()->launch(entry));
+                tile.setOnLongClickListener(v->{hideKeyboard();ToolHelp.show(a,entry.title,entry.help,entry.color,()->launch(entry));return true;});
                 line.addView(tile,a.weight());
             }
             return line;

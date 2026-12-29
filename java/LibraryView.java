@@ -259,10 +259,15 @@ public final class LibraryView {
             storageBar(root);
             LinearLayout bar=row(false);
             bar.addView(search,weight());
-            bar.addView(layout,dp(72),MATCH);
-            root.addView(bar,MATCH,dp(48));
+            var toggleSize=new LinearLayout.LayoutParams(dp(84),MATCH);
+            toggleSize.leftMargin=dp(8);
+            bar.addView(layout,toggleSize);
+            layout.setBackground(a.round(a.panel,17));
+            var searchSize=new LinearLayout.LayoutParams(MATCH,dp(48));
+            searchSize.topMargin=dp(8);
+            root.addView(bar,searchSize);
             tools=row(false);
-            tools.setPadding(0,dp(10),0,dp(12));
+            tools.setPadding(0,dp(8),0,0);
             HorizontalScrollView scroller=new HorizontalScrollView(a);
             scroller.setHorizontalScrollBarEnabled(false);
             LinearLayout filters=row(false);
@@ -276,11 +281,15 @@ public final class LibraryView {
             }
             tools.addView(scroller,weight());
             tools.addView(sort,dp(117),MATCH);
-            root.addView(tools,MATCH,dp(60));
+            root.addView(tools,MATCH,dp(48));
             FrameLayout body=new FrameLayout(a);
             body.addView(list,MATCH,MATCH);
             body.addView(blank,MATCH,MATCH);
-            root.addView(body,new LinearLayout.LayoutParams(MATCH,0,1));
+            var bodySize=new LinearLayout.LayoutParams(MATCH,0,1);
+            // The category row is optional. Keep the same minimum gap above
+            // the file cards even when the filters are hidden.
+            bodySize.topMargin=dp(12);
+            root.addView(body,bodySize);
             root.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
                 public void onViewAttachedToWindow(View v) { attached=true;
                     for(var p:List.of(saved,recent,folders))p.registerOnSharedPreferenceChangeListener(Browser.this);reload(); }
@@ -569,6 +578,7 @@ public final class LibraryView {
             final LinearLayout root;
             final TextView title, meta, more, placeholder;
             final ImageView image;
+            final Glyph folderIcon;
             final boolean compact = grid;
             Cell() {
                 root=row(compact);
@@ -584,8 +594,12 @@ public final class LibraryView {
                 image=new ImageView(a);
                 image.setScaleType(ImageView.ScaleType.CENTER_CROP);
                 preview.addView(image,MATCH,MATCH);
+                folderIcon=new Glyph(a,12,a.accent);
+                var iconSize=new FrameLayout.LayoutParams(dp(30),dp(30),Gravity.CENTER);
+                preview.addView(folderIcon,iconSize);
+                folderIcon.setVisibility(View.GONE);
                 LinearLayout.LayoutParams picture=new LinearLayout.LayoutParams(compact? MATCH : dp(66),dp(compact?100:58));
-                picture.rightMargin=dp(compact?6:10);
+                picture.rightMargin=dp(compact?0:10);
                 picture.bottomMargin=dp(compact?8:0);
                 root.addView(preview,picture);
                 LinearLayout info=row(false);
@@ -618,8 +632,10 @@ public final class LibraryView {
                 placeholder.setTextSize(item.group==4?12:21);
                 placeholder.setText(item.group==1?"▶":item.group==2?"♫":item.group==3?"▧":
                         suffix.length()>0&&suffix.length()<=6?suffix:"FILE");
+                folderIcon.setVisibility(item.directory?View.VISIBLE:View.GONE);
+                placeholder.setVisibility(item.directory?View.GONE:View.VISIBLE);
                 if(item.directory){
-                    placeholder.setTextSize(22);placeholder.setText("▰");image.setImageDrawable(null);image.setTag(null);return;
+                    image.setImageDrawable(null);image.setTag(null);return;
                 }
                 String tag=item.key;
                 Bitmap found=cache.get(tag);

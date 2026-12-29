@@ -34,7 +34,7 @@ class PineActivity : Activity() {
     private val ink by lazy { intent.getIntExtra("ink",0xfff4f3f8.toInt()) }
     private val muted by lazy { intent.getIntExtra("muted",0xffb7b6c2.toInt()) }
     private val accent by lazy { intent.getIntExtra("accent",0xffc2b5ff.toInt()) }
-    private val onAccent get() = if (Color.luminance(accent) > .42) 0xff20154b.toInt() else Color.WHITE
+    private val onAccent get() = if (Color.luminance(accent) > .179f) Color.BLACK else Color.WHITE
     private val worker=Executors.newSingleThreadExecutor()
     private var job: Future<*>?=null
     private var generation=0

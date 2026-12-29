@@ -13,7 +13,7 @@ import static android.view.ViewGroup.LayoutParams.*;
 
 /** Catalog filtered for one readable, user-selected input. */
 final class FileTools {
-    private record Choice(String group,String title,int icon,int color,Runnable run){}
+    private record Choice(String group,String title,int icon,int color,ToolHelp.Info help,Runnable run){}
     private static final int PDF=0xffae4663, PINE=0xff167e76;
     static void show(Main a,Uri uri,String name,String mime,long bytes) {
         final boolean video=mime.startsWith("video/");
@@ -61,12 +61,12 @@ final class FileTools {
         if(video||audio)for(int i=video?0:8;i<(video?(sound?8:7):11);i++){
             if((i==1||i==4)&&name.toLowerCase(Locale.ROOT).matches(".*[.](av1|obu)"))continue;
             int index=i;
-            tools.add(new Choice(i<7?"Video":"Audio",Main.labels[i],i,Main.colors[i],()->media(a,index,uri,false)));
-            if(i==0)tools.add(new Choice("Video","Convert to AV1",0,Main.colors[0],()->media(a,0,uri,true)));
+            tools.add(new Choice(i<7?"Video":"Audio",Main.labels[i],i,Main.colors[i],ToolHelp.media(i),()->media(a,index,uri,false)));
+            if(i==0)tools.add(new Choice("Video","Convert to AV1",0,Main.colors[0],ToolHelp.media(11),()->media(a,0,uri,true)));
         }
         for(String[] row:PdfCatalog.TOOLS){
             if(!PdfInputs.accepts(row[2],name,mime))continue;
-            tools.add(new Choice("PDF editing  ·  "+row[0],row[1],24,PDF,()->
+            tools.add(new Choice("PDF editing  ·  "+row[0],row[1],24,PDF,ToolHelp.pdf(row),()->
                 a.startActivity(new Intent(a,PdfActivity.class).putExtra("path",row[2])
                     .setDataAndType(uri,mime).putExtra("inputName",name))));
         }
@@ -75,7 +75,7 @@ final class FileTools {
             Utility u=pine.get(i);
             if(!PineInputs.accepts(u,name,mime,bytes))continue;
             int index=i;
-            tools.add(new Choice("Pine Tools  ·  "+u.getGroup(),u.getLabel(),u.getImage()?25:23,PINE,()->
+            tools.add(new Choice("Pine Tools  ·  "+u.getGroup(),u.getLabel(),u.getImage()?25:23,PINE,ToolHelp.pine(u),()->
                 a.startActivity(Pine.intent(a,index).setDataAndType(uri,mime).putExtra("inputName",name))));
         }
         LinearLayout box=a.box(false);
@@ -137,6 +137,14 @@ final class FileTools {
             var choice=adapter.items.get(pos);dialog.dismiss();
             try{choice.run.run();keep(a,uri);}
             catch(RuntimeException e){a.toast("Unable to open this tool. Choose the file again.");}
+        });
+        list.setOnItemLongClickListener((v,child,pos,id)->{
+            var choice=adapter.items.get(pos);
+            ToolHelp.show(a,choice.title,choice.help,choice.color,()->{
+                dialog.dismiss();
+                try{choice.run.run();keep(a,uri);}
+                catch(RuntimeException e){a.toast("Unable to open this tool. Choose the file again.");}
+            });return true;
         });
         query.addTextChangedListener(new TextWatcher(){
             public void beforeTextChanged(CharSequence s,int p,int n,int m){}

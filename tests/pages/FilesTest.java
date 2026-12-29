@@ -3,6 +3,8 @@ package com.plasticbuild.prism.pages;
 
 import android.app.*;
 import android.content.Intent;
+import android.content.IntentFilter;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.os.*;
 import android.util.Log;
 import android.view.*;
@@ -37,6 +39,13 @@ public final class FilesTest extends Instrumentation {
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TASK));
                 waitForIdleSync();
                 click("Files"); click("All Files");
+                if(mode.startsWith("spacing")){
+                    spacing(report);
+                }else if("help".equals(mode)){
+                    helpChecks(report);
+                }else if("appearance".equals(mode)){
+                    appearance(report);
+                }else {
                 tapFile("Internal storage");tapFile("Download");
                 switch(mode){
                     case "files","wide" -> {
@@ -79,6 +88,7 @@ public final class FilesTest extends Instrumentation {
                     case "pine" -> report.append(PineEntryCheck.run(this,main));
                     default -> throw new AssertionError(mode);
                 }
+                }
             }
             report.append("PASS: mode ").append(mode).append("\n");
             code=Activity.RESULT_OK;
@@ -89,6 +99,108 @@ public final class FilesTest extends Instrumentation {
             outcome.putString("stream","\n"+report);
             finish(code,outcome);
         }
+    }
+
+    private static void helpChecks(StringBuilder report){
+        for(String[] entry:new String[][]{{"Video Tools","Video Converter","Change the video format"},{"PDF Editing","PDF Editor","Annotate"},{"Pine Tools","Rotate","Rotate an image"}}){
+            click(entry[0]);
+            expect("tool "+entry[1],()->{
+                var search=(EditText)find(root(),v->v instanceof EditText&&"Search all tools".contentEquals(((EditText)v).getHint()));
+                if(search==null)return false;
+                if(!entry[1].contentEquals(search.getText()))search.setText(entry[1]);
+                return true;
+            });
+            expect("long press "+entry[1],()->{
+                var label=find(root(),v->v instanceof TextView t&&entry[1].contentEquals(t.getText()));
+                View tile=label;
+                while(tile!=null&&!tile.isLongClickable())tile=tile.getParent() instanceof View parent?parent:null;
+                return tile!=null&&tile.performLongClick();
+            });
+            expect("tool description",()->{
+                AlertDialog d=(AlertDialog)field(main,"helpDialog");
+                return d!=null&&d.isShowing()&&find(d.getWindow().getDecorView(),v->v instanceof TextView t&&t.getText().toString().startsWith(entry[2]))!=null
+                    &&find(d.getWindow().getDecorView(),v->v.getClass().getSimpleName().equals("Glyph"))!=null;
+            });
+            ui(()->((AlertDialog)field(main,"helpDialog")).dismiss());
+        }
+        report.append("PASS: long press previews contain operation-specific descriptions and illustrations.\n");
+    }
+    private static int top(View v){int[] xy=new int[2];v.getLocationOnScreen(xy);return xy[1];}
+    private static int left(View v){int[] xy=new int[2];v.getLocationOnScreen(xy);return xy[0];}
+    private static int dp(int n){return Math.round(main.getResources().getDisplayMetrics().density*n);}
+    private static void geometry(){
+        expect("laid out Files controls",()->{
+            var b=field(main,"browser");
+            var search=(View)field(b,"search");
+            var toggle=(View)field(b,"layout");
+            var tools=(View)field(b,"tools");
+            var grid=(GridView)field(b,"list");
+            var blank=(View)field(b,"blank");
+            if(grid.getHeight()<1||search.getWidth()<1||toggle.getWidth()<1)return false;
+            int headerEnd=tools.isShown()?top(tools)+tools.getHeight():top(search)+search.getHeight();
+            if(top(grid)-headerEnd<dp(12))throw new AssertionError("File rows overlap search/filter controls");
+            if(left(toggle)-(left(search)+search.getWidth())<dp(8))throw new AssertionError("Layout toggle touches search field");
+            if(grid.getCount()>0){
+                if(grid.getChildCount()==0)return false;
+                if(top(grid.getChildAt(0))<headerEnd+dp(12))throw new AssertionError("First card overlaps header");
+            }else if(blank.isShown()&&top(blank)<headerEnd+dp(12))throw new AssertionError("Empty state overlaps header");
+            return true;
+        });
+    }
+    private static void spacing(StringBuilder r){
+        for(String tab:new String[]{"All Files","Recent","Exports"}){
+            click(tab);geometry();
+            if((Boolean)field(field(main,"browser"),"grid"))click("Switch to list");
+            click("Switch to grid");geometry();click("Switch to list");geometry();
+        }
+        click("All Files");
+        if(!mode.equals("spacing-no-access")){
+            tapFile("Internal storage");geometry();tapFile("Download");geometry();
+            click("Switch to grid");geometry();click("Switch to list");geometry();
+        }
+        r.append("PASS: minimum 12dp vertical and 8dp horizontal spacing, three sections, list and grid.\n");
+    }
+    private static void rowClick(String name){
+        expect(name,()->{
+            View v=find(root(),x->x instanceof TextView t&&name.contentEquals(t.getText()));
+            if(v==null)return false;
+            while(v!=null&&!v.isClickable())v=v.getParent() instanceof View parent?parent:null;
+            return v!=null&&v.performClick();
+        });
+    }
+    private static void selectDialog(String label){
+        long deadline=SystemClock.elapsedRealtime()+10000;
+        while(SystemClock.elapsedRealtime()<deadline){
+            AccessibilityNodeInfo root=inst.getUiAutomation().getRootInActiveWindow();
+            if(root!=null)for(var node:root.findAccessibilityNodeInfosByText(label)){
+                if(!label.contentEquals(node.getText()==null?"":node.getText()))continue;
+                AccessibilityNodeInfo current=node;
+                while(current!=null&&!current.isClickable())current=current.getParent();
+                if(current!=null&&current.performAction(AccessibilityNodeInfo.ACTION_CLICK)){inst.waitForIdleSync();return;}
+            }
+            SystemClock.sleep(150);
+        }
+        throw new AssertionError("Dialog choice unavailable: "+label);
+    }
+    private static void appearance(StringBuilder r){
+        click("Settings");
+        rowClick("Theme");selectDialog("AMOLED");
+        expect("true black",()->(Integer)field(main,"bg")==0xff000000);
+        rowClick("Accent color");selectDialog("Teal");
+        expect("Teal accent",()->main.getSharedPreferences("settings",0).getString("accent","").equals("Teal")
+                && (Integer)field(main,"accent")!=0xffc2b5ff);
+        int selected=(Integer)field(main,"accent");
+        IntentFilter filter=new IntentFilter(Intent.ACTION_VIEW);
+        filter.addDataScheme("https");filter.addDataAuthority("ko-fi.com",null);
+        ActivityMonitor monitor=inst.addMonitor(filter,null,true);
+        try {
+            rowClick("Donate");
+            if(monitor.getHits()!=1)throw new AssertionError("Donation browser intent did not match Ko-fi");
+        }finally{inst.removeMonitor(monitor);}
+        ui(main::onBackPressed);
+        expect("accent retained in Files",()->(Integer)field(main,"accent")==selected&&(Integer)field(main,"bg")==0xff000000);
+        geometry();
+        r.append("PASS: AMOLED black, Teal accent, settings persisted and Ko-fi browser intent.\n");
     }
     private static Object field(Object o,String name){
         try{var f=o.getClass().getDeclaredField(name);f.setAccessible(true);return f.get(o);}

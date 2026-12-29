@@ -2,7 +2,7 @@
 
 An Android toolbox with offline conversion tools for phones and foldables. Prism combines a video and audio editor with the PDF workspace and local utilities from [Ripple AI](https://github.com/PlasticBuild/Ripple-AI).
 
-**0.3.0 • ARM64 test build • Android 12L or newer**
+**0.3.1 • ARM64 test build • Android 12L or newer**
 
 ### What you can do
 
@@ -13,6 +13,12 @@ An Android toolbox with offline conversion tools for phones and foldables. Prism
 - **Pine Tools** — open 112 individual utilities for text, numbers, colors, dates, files and images directly from the Pine page. This is the Ripple collection, independent of the PineTools website.
 
 Switch between **Video**, **Audio**, **PDF**, **Pine** and **Files** using the bottom bar. Each tool page remembers your position. Search across all 248 tools from any tool page. Each tile opens its editor directly. For media, choose one or more files, then tap **Preview** or **Export**. For joins, hold a filename and drag to reorder. Tap **Advanced controls** for track selection, video filters and tags. Files go to **Downloads/Prism** by default. The Files tab can open, share, rename or remove exports.
+
+Long-press any tool card or a compatible tool in Files to view its explanation and a compact input/output illustration. Tap Open tool to continue.
+
+### Appearance and support
+
+Choose System, Light, Dark or AMOLED in Settings. AMOLED uses black backgrounds and dark cards. Select one of ten accent colors or enter a custom six-digit hex color; Prism adapts the accent for readable contrast. PDF tools retain their independent document rendering and use the accent and AMOLED backgrounds where the workspace supports them. The Donate item opens [PlasticBuild on Ko-fi](https://ko-fi.com/plasticbuild) in a browser.
 
 ### Files and AV1
 
@@ -57,7 +63,7 @@ rustup target add --toolchain 1.90.0 aarch64-linux-android
 RUSTUP_TOOLCHAIN=1.90.0 bash assemble.sh
 ```
 
-The signed APK is written to `out/arm64-v8a/Prism-Utility-0.3.0.apk`. The script creates a local test identity in the ignored `.cache` folder. Keep that identity for your own upgrades. To use your own keystore, set `KEYSTORE` and `PASSFILE` to absolute paths before building. Never commit those files.
+The signed APK is written to `out/arm64-v8a/Prism-Utility-0.3.1.apk`. The script creates a local test identity in the ignored `.cache` folder. Keep that identity for your own upgrades. To use your own keystore, set `KEYSTORE` and `PASSFILE` to absolute paths before building. Never commit those files.
 
 ### Tests
 
