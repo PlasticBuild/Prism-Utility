@@ -64,6 +64,73 @@ public final class Batch extends Instrumentation {
         }
         log("QA!print markdown-to-pdf false");
     }
+    /** Exercise the app's actual download bridge on the disposable emulator. */
+    private void verifySave(Activity activity, String name) throws Exception {
+        var prefs=activity.getSharedPreferences("prism_exports",0);
+        Set<String> before=new HashSet<>(prefs.getAll().keySet());
+        String url="https://prism.invalid/"+name+".html";
+        var fixture=new JSONObject(asset("fixtures.json")).getJSONObject(name);
+        runOnMainSync(()->web.loadUrl(url));
+        boolean submitted=false;
+        for(int i=0; i<80 && !gone && !submitted; i++) {
+            Thread.sleep(250);
+            CompletableFuture<String> result=new CompletableFuture<>();
+            String js="""
+                (f=>{
+                    const input=document.querySelector('#file-input');
+                    const process=document.querySelector('#process-btn');
+                    if(!input||!process||document.readyState!=='complete')return false;
+                    const dt=new DataTransfer();
+                    dt.items.add(new File([Uint8Array.from(atob(f.base64),c=>c.charCodeAt(0))],f.name,{type:f.mime}));
+                    input.files=dt.files;
+                    input.dispatchEvent(new Event('change',{bubbles:true}));
+                    const timer=setInterval(()=>{
+                        if(!process.disabled && process.getClientRects().length){
+                            clearInterval(timer);
+                            process.click();
+                        }
+                    },250);
+                    return true;
+                })
+                """+"("+fixture+")";
+            runOnMainSync(()->web.evaluateJavascript(js,result::complete));
+            submitted="true".equals(result.get(5,TimeUnit.SECONDS));
+        }
+        if(!submitted)throw new Exception("Could not select "+name+" sample");
+        Field dialog=activity.getClass().getDeclaredField("prompt");
+        dialog.setAccessible(true);
+        boolean saved=false;
+        for(int i=0;i<100&&!gone;i++){
+            Thread.sleep(300);
+            if(!saved){
+                var alert=(android.app.AlertDialog)dialog.get(activity);
+                if(alert!=null&&alert.isShowing()){
+                    runOnMainSync(()->alert.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick());
+                    saved=true;
+                }
+                continue;
+            }
+            for(var item:prefs.getAll().entrySet()){
+                if(before.contains(item.getKey()))continue;
+                var record=new JSONObject((String)item.getValue());
+                if(!record.getString("name").endsWith(".pdf"))continue;
+                var uri=android.net.Uri.parse(record.getString("uri"));
+                try(var fd=activity.getContentResolver().openFileDescriptor(uri,"r");
+                    var pdf=new android.graphics.pdf.PdfRenderer(fd)){
+                    int expected=name.equals("wpd-to-pdf")?2:1;
+                    if(pdf.getPageCount()!=expected)throw new Exception("Unexpected page count");
+                    for(int n=0;n<expected;++n)try(var page=pdf.openPage(n)){
+                        var bmp=android.graphics.Bitmap.createBitmap(250,300,android.graphics.Bitmap.Config.ARGB_8888);
+                        page.render(bmp,null,null,android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+                        bmp.recycle();
+                    }
+                    log("QA!saved "+name+" "+expected);
+                    return;
+                }
+            }
+        }
+        throw new Exception("No saved document from "+name);
+    }
     public void onStart(){
         int status=0;
         try{
@@ -131,6 +198,9 @@ public final class Batch extends Instrumentation {
                 +Integer.parseInt(options.getString("count","1"))+");true;";
             runOnMainSync(()->web.evaluateJavascript(cmd,x->log("Submitted "+x)));
             if(!done.await(1800,TimeUnit.SECONDS)||gone)throw new Exception("Incomplete WebView run");
+            for(String name:List.of("wpd-to-pdf","wps-to-pdf","pub-to-pdf","vsd-to-pdf")){
+                if(names.contains(name))verifySave(a,name);
+            }
             if(names.contains("markdown-to-pdf"))checkPrint();
             status=-1;
         }catch(Throwable t){log(android.util.Log.getStackTraceString(t));}

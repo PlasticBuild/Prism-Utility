@@ -10,8 +10,8 @@ elif len(sys.argv) == 2:
     subset = sys.argv[1].split(",")
     assert set(subset).issubset(tools)
     tools = subset
-# Run the biggest office imports last so they can't delay smaller tests.
-office = set("word excel powerpoint odt ods odp odg rtf".split())
-tools.sort(key=lambda n: (n.split("-")[0] in office, n.startswith("compress-pdf")))
-for i in range(0, len(tools), 5):
-    print(",".join(tools[i:i+5]))
+# Check lightweight and repaired imports first, then run the remaining editors.
+first = "vsd pub wpd wps word excel powerpoint odt ods odp odg rtf pages xml".split()
+tools.sort(key=lambda name: (name.split("-")[0] not in first, not name.endswith("-to-pdf"),name))
+for i in range(0, len(tools), 6):
+    print(",".join(tools[i:i+6]))

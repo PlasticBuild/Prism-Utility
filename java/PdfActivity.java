@@ -348,10 +348,12 @@ public final class PdfActivity extends Activity {
           const native=window.PrismFiles, key='__TOKEN__', blobs=new Map();
           if(location.pathname==='/markdown-to-pdf.html')
             window.print=()=>native.requestPrint(key);
-          const notice={
+          const officeText=(!globalThis.crossOriginIsolated || typeof SharedArrayBuffer==='undefined') &&
+            /^[/](word|excel|powerpoint|odt|ods|odp|odg|rtf)-to-pdf[.]html$/.test(location.pathname);
+          const notice=officeText?'Text import mode. This WebView supports text and page breaks. Images and formatting may be lost. Check for hidden content and formula text before sharing.':{
             '/timestamp-pdf.html':'Timestamping needs an online timestamp authority. This offline workspace cannot contact one.',
             '/pages-to-pdf.html':'Some Pages files contain a built-in PDF preview. If used, check its page count against the original.',
-            '/vsd-to-pdf.html':'Check complex Visio drawings for layout differences. Legacy VSD files use a separate conversion engine.',
+            '/vsd-to-pdf.html':'Check complex Visio drawings for layout differences. Legacy VSD needs the full office engine. Use VSDX on devices without it.',
             '/pub-to-pdf.html':'Legacy Publisher import is designed for text frames. Fonts, graphics and page layouts may differ.',
             '/pdf-to-pdfa.html':'Verify the result with a PDF/A validator before archiving.'
           }[location.pathname] || (/^[/](wps|wpd)-to-pdf[.]html$/.test(location.pathname)

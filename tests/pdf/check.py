@@ -16,6 +16,8 @@ def check(data, key):
                 assert {"wps-to-pdf":"Second paragraph","wpd-to-pdf":"Header Type A but changed","pub-to-pdf":"Русский текст"}[key] in text
             if key=="vsd-to-pdf":
                 assert len(doc[0].get_drawings()) >= 5
+            if key in {n+"-to-pdf" for n in ("word","excel","powerpoint","odt","ods","odp","odg","rtf")}:
+                assert "Prism" in "".join(p.get_text() for p in doc)
             if key=="merge-pdf":
                 assert len(doc)==6
             if key=="crop-pdf":
