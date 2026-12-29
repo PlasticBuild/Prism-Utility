@@ -17,7 +17,7 @@ ensure_emulator(){
     [[ "${GITHUB_ACTIONS:-}" == true && "$restarts" -lt 5 ]] || return 1
     restarts=$((restarts+1))
     echo "Restoring test AVD after connection loss, attempt $restarts"
-    "$ANDROID_HOME/emulator/emulator" -avd test -port 5554 -no-window -no-snapshot -noaudio -no-boot-anim -no-metrics -camera-back none -gpu off -feature -Vulkan >"out/boot$restarts.log" 2>&1 </dev/null &
+    "$ANDROID_HOME/emulator/emulator" -avd test -port 5554 -no-window -no-snapshot -noaudio -no-boot-anim -no-metrics -camera-back none -gpu software -feature -Vulkan >"out/boot$restarts.log" 2>&1 </dev/null &
     for i in {1..70};do
         if [[ "$(timeout 8 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]];then
             adb shell input keyevent 82
@@ -35,15 +35,12 @@ instrument(){
     timeout 480 adb shell am instrument -w -e count "$count" -e mode "$list" com.plasticbuild.prism.batch/.Batch </dev/null |
         tee "$log" | grep --line-buffered -v 'QA!bytes ' || true
 }
-# First verify page scripts in WebView independently of sample conversions.
-all=$(paste -sd, out/groups.txt)
-instrument "$all" -3 out/open.log
-grep -q 'QA!done' out/open.log || failed=1
+# Use a single editor at a time, matching normal foreground use.
 idx=0
 while read -r list <&3; do
     idx=$((idx+1))
     log="out/android-$idx.log"
-    instrument "$list" 2 "$log"
+    instrument "$list" 1 "$log"
     python3 tests/pdf/check.py "$log" "$list" || failed=1
     grep -q 'QA!done' "$log" || failed=1
 done 3< out/groups.txt

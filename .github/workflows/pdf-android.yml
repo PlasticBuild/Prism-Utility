@@ -7,15 +7,12 @@ permissions:
   contents: read
 jobs:
   emulator:
-    name: Android 15 checks (${{ matrix.group }})
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - group: 0
-            tests: pdf-to-tiff,pdf-to-bmp,form-filler,edit-pdf-text,split-pdf,timestamp-pdf,remove-restrictions,unlock-pdf,markdown-to-pdf
+        group: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -26,6 +23,7 @@ jobs:
           echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
           rustup target add x86_64-linux-android
           sudo apt-get update -qq
+          lscpu | grep -E "^Model name|^CPU.s.:"
           sudo apt-get install -y --no-install-recommends imagemagick pandoc
           python3 -m venv .cache/venv
           .cache/venv/bin/pip install -r tests/pdf/requirements.txt
@@ -45,16 +43,19 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Test navigation and selected PDF tools on Android 15
+      - name: Test all pages and PDF tools on Android 15
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
-          emulator-build: 12414864
           target: google_apis
           arch: x86_64
-          ram-size: 3072M
+          ram-size: 4096M
           cores: 2
           heap-size: 512M
           disable-animations: true
-          emulator-options: -no-window -gpu off -no-metrics -feature -Vulkan -skin 480x800 -no-snapshot -noaudio -no-boot-anim -camera-back none
-          script: bash tests/pdf/run.sh ${{ matrix.tests }}
+          emulator-options: -no-window -gpu software -no-metrics -feature -Vulkan -skin 480x800 -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: bash tests/pdf/run.sh ${{ matrix.group }} 4
+      - name: Check emulator process health
+        if: always()
+        run: |
+          sudo dmesg --time-format=iso | grep -iE "qemu|emulator|out of memory" | tail -12 || true

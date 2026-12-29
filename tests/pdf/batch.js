@@ -42,7 +42,7 @@ const run=async name=>{
   result.ms=Date.now()-start;
   emit("result",name,result);
  }catch(e){emit("error",name,String(e).slice(0,220));}
- finally{clearTimeout(watchdog);f.remove();}
+ finally{clearTimeout(watchdog);f.remove();if(parallel>0)await delay(1000);}
 };
 try{
  emit('engine', 'wv',[navigator.userAgent,crossOriginIsolated,typeof Promise.withResolvers]);

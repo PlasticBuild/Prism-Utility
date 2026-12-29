@@ -221,6 +221,7 @@ public final class PdfActivity extends Activity {
                 path.equals("workers/pdf-to-json.worker.js")||
                 path.equals("workers/json-to-pdf.worker.js")||
                 path.equals("assets/pdf-to-bmp-C6KmObU_.js")||
+                path.equals("assets/pdf.worker-C317IdDw.js")||
                 path.equals("assets/pdf-to-tiff-BlbdkUZC.js")||
                 path.equals("assets/xml-to-pdf-Kk7uGVoc.js")||
                 path.equals("assets/pages-to-pdf-ncufgUeT.js")||
@@ -297,7 +298,16 @@ public final class PdfActivity extends Activity {
                 else if(physical.endsWith(".ripple-gzip"))input=new GZIPInputStream(input,65536);
                 else if(type.equals("text/javascript") && candidate.contains("pdf.worker")){
                     // A PDF.js worker has a separate JS global, independent of the host page.
-                    input=new SequenceInputStream(new ByteArrayInputStream(COMPAT.getBytes(StandardCharsets.UTF_8)),input);
+                    // Provide the full module length even when WebView checks available() first.
+                    try(InputStream src=input; ByteArrayOutputStream module=new ByteArrayOutputStream()){
+                        module.write(COMPAT.getBytes(StandardCharsets.UTF_8));
+                        byte[] chunk=new byte[16384];
+                        for(int n;(n=src.read(chunk))!=-1;){
+                            if(module.size()+n>4*1024*1024)throw new IOException();
+                            module.write(chunk,0,n);
+                        }
+                        input=new ByteArrayInputStream(module.toByteArray());
+                    }
                 }
                 else if(type.equals("text/html")){
                     String html=read(input);
