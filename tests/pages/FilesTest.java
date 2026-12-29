@@ -154,7 +154,7 @@ public final class FilesTest extends Instrumentation {
             click("Switch to grid");geometry();click("Switch to list");geometry();
         }
         click("All Files");
-        if(!mode.equals("spacing-no-access")){
+        if(!inst.mode.equals("spacing-no-access")){
             tapFile("Internal storage");geometry();tapFile("Download");geometry();
             click("Switch to grid");geometry();click("Switch to list");geometry();
         }
