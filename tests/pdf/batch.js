@@ -19,7 +19,7 @@ const run=async name=>{
   emit("open",name,[w.document.querySelectorAll("input[type=file]").length, Date.now()-start,String(body.innerText).slice(0,60)]);
   w.__prismReady();
   if(parallel<0)return;
-  if(['timestamp-pdf','unlock-pdf','remove-restrictions'].includes(name))return;
+
   if(formats[name])w.__fixture=formats[name];
   w.prismSamples=formats.samples;
   w.eval(formats[name]?fileScript:pdfScript);

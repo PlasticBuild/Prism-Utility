@@ -221,6 +221,7 @@ public final class PdfActivity extends Activity {
                 path.equals("workers/pdf-to-json.worker.js")||
                 path.equals("workers/json-to-pdf.worker.js")||
                 path.equals("assets/pdf-to-bmp-C6KmObU_.js")||
+                path.equals("assets/pdf-to-tiff-BlbdkUZC.js")||
                 path.equals("assets/xml-to-pdf-Kk7uGVoc.js")||
                 path.equals("assets/pages-to-pdf-ncufgUeT.js")||
                 path.equals("assets/libreoffice-loader-D0q3elZZ.js")||

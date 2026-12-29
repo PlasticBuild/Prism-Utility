@@ -24,4 +24,11 @@ sm=f.open()
 for j in range(3):
  p=sm.new_page(width=260,height=336);p.insert_text((18,30),f'Prism second sample {j+1}')
 d={'main':pdf(doc),'other':pdf(sm)}
+# Test password input only on a disposable document created for this run.
+d['known']=pdf(sm, encryption=f.PDF_ENCRYPT_AES_256, user_pw="prism-sample",owner_pw="prism-sample")
+small=f.open()
+for n in range(3):
+ page=small.new_page(width=100,height=96)
+ page.insert_text((10,32),f"Prism {n+1}")
+d['small']=pdf(small)
 Path('fixtures.json').write_text(json.dumps(d))

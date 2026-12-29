@@ -48,11 +48,13 @@ var mainButtons=['merge-pdf','alternate-merge','pdf-to-zip'];
 var fields={'page-range':'1-2','pages-to-delete':'2','pages-to-extract':'1-2','page-position':'1','page-count':'1','batch-custom-angle':'30','header-left':'Prism Test','watermark-text':'PRISM','user-password-input':'testUser','owner-password-input':'testOwner','new-owner-password':'testOwner','new-user-password':'testUser','meta-title':'Prism Updated','rasterize-dpi':'72','posterize-rows':'2','posterize-cols':'1','tiff-dpi':'72','setting-brightness':'10','background-color':'#ffeedd','text-color-input':'#0000aa'};
 function run(){
  if(tool==='wasm-settings')return done(document.body.innerText.includes('Offline processing engines')?'pass':'fail','Static engine information page');
- if(tool==='unlock-pdf'||tool==='remove-restrictions')return done('manual','UI load only');
+
  if(tool==='pdf-workflow')return done('manual','Workflow requires graph creation');
- if(tool==='timestamp-pdf')return done('manual','Online timestamp authority required; no external request attempted');
+ if(tool==='timestamp-pdf')return done(document.body.innerText.includes('This offline workspace cannot contact one')?'notice':'fail','Checked the offline warning. No timestamp requested.');
  test.stage='upload';
- if(tool==='overlay-pdf'){upload('base-file-input',['main']);upload('overlay-file-input',['other']);}
+ if(tool==='unlock-pdf'||tool==='remove-restrictions')upload('file-input',['known']);
+ else if(tool==='pdf-to-bmp')upload('file-input',['small']);
+ else if(tool==='overlay-pdf'){upload('base-file-input',['main']);upload('overlay-file-input',['other']);}
  else if(tool==='compare-pdfs'){upload('file-input-1',['main']);upload('file-input-2',['other']);}
  else upload(inputs[tool]||'file-input',mainButtons.indexOf(tool)!==-1?['main','other']:['main']);
  test.stage='file selected';
@@ -91,12 +93,32 @@ function run(){
     if(tool==='pdf-multi-tool'&&(!/Page 3/.test(by('pages-container').innerText)||tick<6))return;
     if(tool==='rotate-pdf'&&by('page-thumbnails').children.length!==3)return;
     if(tool==='form-filler'){
-     var frame=document.querySelector('#pdf-viewer-container iframe');var field=frame&&frame.contentDocument&&frame.contentDocument.querySelector('.annotationLayer input[type=text],.annotationLayer textarea');
-     if(!field){if(tick>45)return done('manual','No editable form field found');return;}
-     const view=frame.contentWindow, proto=view.HTMLAnchorElement.prototype;
-     proto.click=HTMLAnchorElement.prototype.click;
-     proto.dispatchEvent=HTMLAnchorElement.prototype.dispatchEvent;
-     set(field,'Prism filled');
+     const frame=document.querySelector('#pdf-viewer-container iframe');
+     const view=frame?.contentWindow, app=view?.PDFViewerApplication;
+     const field=frame?.contentDocument?.querySelector('.annotationLayer input[type=text],.annotationLayer textarea');
+     const button=frame?.contentDocument?.getElementById('downloadButton');
+     if(!field||!app?.pdfDocument||!app.downloadManager||!button||button.disabled)return;
+     // The embedded PDF.js viewer owns the download. Capture its serialized
+     // output after the real form and Save controls have handled the edit.
+     // Cross-frame anchor hooks can miss the viewer's short-lived blob URL.
+     if(!ran){
+       app.downloadManager.download=function(data,url,name){
+         if(!data?.byteLength)return done('fail','No serialized form data');
+         const blob=new Blob([data],{type:'application/pdf'});
+         const local=URL.createObjectURL(blob);
+         save(local,name);
+         URL.revokeObjectURL(local);
+       };
+       field.focus();
+       field.value='Prism filled';
+       field.dispatchEvent(new view.Event('input',{bubbles:true}));
+       field.dispatchEvent(new view.Event('change',{bubbles:true}));
+       field.blur();
+       ran=true;
+       test.stage='field edited';
+       return;
+     }
+     if(!app.pdfDocument.annotationStorage.size)return;
     }
     if(tool==='edit-pdf-text'){
       var findControl=Array.from(document.querySelectorAll('[title="Find & replace"],#find')).find(shown);
@@ -130,6 +152,8 @@ function run(){
     configured=true;test.stage='configured';return;
   }
   if(configured&&test.stage==='configured'&&shown(by(buttons[tool]||'process-btn'))){
+    if(tool==='unlock-pdf')set('password-input','prism-sample');
+    if(tool==='remove-restrictions')set('owner-password-remove','prism-sample');
     if(tool==='split-pdf')set('page-range','1-2');
     test.stage='process';click(buttons[tool]||'process-btn');
   }

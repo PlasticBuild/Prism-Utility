@@ -1,11 +1,15 @@
 """Reopen test downloads on the host. Keep raw samples out of job logs."""
 import json, base64, io, zipfile, sys, pathlib, re, collections
 import pymupdf as pdf
+from PIL import Image
 
 def check(data, key):
     assert data
     if data.startswith(b"%PDF-"):
         with pdf.open(stream=data, filetype="pdf") as doc:
+            if key in ("unlock-pdf","remove-restrictions"):
+                assert not doc.needs_pass and len(doc)==3
+                assert "Prism second sample 1" in doc[0].get_text()
             if doc.needs_pass:
                 return "Password prompt"
             assert doc.page_count > 0
@@ -20,6 +24,10 @@ def check(data, key):
                 assert "Prism" in "".join(p.get_text() for p in doc)
             if key=="merge-pdf":
                 assert len(doc)==6
+            if key=="form-filler":
+                assert len(doc)==3
+                assert any(w.field_name=="PrismField" and w.field_value=="Prism filled"
+                           for w in doc[0].widgets()), "Edited form value missing"
             if key=="edit-pdf-text":
                 assert "ALPHA" in doc[0].get_text()
             if key=="crop-pdf":
@@ -38,6 +46,15 @@ def check(data, key):
     if data.startswith(b"PK"):
         with zipfile.ZipFile(io.BytesIO(data)) as z:
             assert z.namelist() and z.testzip() is None
+            if key in ("pdf-to-tiff","pdf-to-bmp"):
+                assert len(z.namelist())==3
+                for idx,path in enumerate(sorted(z.namelist())):
+                    with Image.open(io.BytesIO(z.read(path))) as im:
+                        im.load()
+                        assert im.format == key.split("-")[-1].upper()
+                        if idx!=1:
+                            lo,hi=im.convert("L").getextrema()
+                            assert lo<128 and hi>240
             for f in z.namelist():
                 if f.lower().endswith(".pdf"):
                     check(z.read(f),key)
