@@ -53,6 +53,8 @@ final class Glyph extends View {
         case 32:box(4,10,20,22);c.drawArc(7,2,17,12,180,180,false,pen);line(7,7,7,10);line(17,7,17,10);line(12,15,12,17);break;
         case 33:line(7,7,2,12,7,17);line(17,7,22,12,17,17);line(14,4,10,20);break;
         case 34:line(10,3,6,21);line(18,3,14,21);line(4,9,21,9);line(3,15,20,15);break;
+        case 35:box(3,6,21,21);box(2,2,22,6);line(11,7,13,7,13,10,11,10,11,13,13,13);box(10,14,14,18);break;
+        case 36:line(2,10,2,20,22,20,22,10);line(2,10,7,10,9,14,15,14,17,10,22,10);line(12,10,12,2);line(8,6,12,2,16,6);break;
         case 22:circle(12,12,10);line(7,12,11,16,17,8);break;
         }c.restoreToCount(saved);
     }

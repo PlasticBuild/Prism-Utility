@@ -33,6 +33,7 @@ public final class PagesTest extends Instrumentation {
     private int savedPosition;
     private final HashMap<String,Integer> palette=new HashMap<>();
     private final HashSet<String> merged=new HashSet<>();
+    private static final List<String> archiveLabels=List.of("Compress files","Extract files");
     private static final List<String> fileLabels=List.of("Split by part count","Split by byte size","Join binary files",
             "File to Base64","Base64 file to bytes","Random binary file");
 
@@ -73,9 +74,9 @@ public final class PagesTest extends Instrumentation {
                     new Group("Random",7,"Random password"));
             tab(6);files();
             check(merged.size()==112,"Missing or overlapping merged tools "+merged.size());
-            check(palette.size()==255,"Missing shortcut color coverage "+palette.size());
+            check(palette.size()==257,"Missing shortcut color coverage "+palette.size());
             check(new HashSet<>(palette.values()).size()==palette.size(),"Two unique tools share a color");
-            report.append("Verified 255 distinct tool colors and readable white glyph contrast.\n");
+            report.append("Verified 257 distinct tool colors and readable white glyph contrast.\n");
             click("Settings");
             ui(()->heading("Settings"));
             back();files();
@@ -224,6 +225,8 @@ public final class PagesTest extends Instrumentation {
             check(matches.size()==112&&merged.equals(new HashSet<>(matches)),"Merged search lost or duplicated tools "+matches);
             report.append("Found each of the 112 merged tools exactly once in search.\n");
         });
+        ui(()->search().setText("archive"));
+        ui(()->check(tiles().containsAll(archiveLabels),"Missing archive shortcuts in search"));
         back();
     }
     private void files(){
@@ -240,14 +243,16 @@ public final class PagesTest extends Instrumentation {
             selected(6);require("file search",v->v instanceof EditText t&&"Search files".equals(t.getHint()));
             check(find(a.getWindow().getDecorView(),v->v instanceof ListView)==null,"Tool list leaked onto Files");
             check(shown[0],"Missing File tools section");
-            for(String name:fileLabels){
+            var allFiles=new ArrayList<>(fileLabels);
+            allFiles.addAll(archiveLabels);
+            for(String name:allFiles){
                 View tile=require(name,v->v instanceof TextView t&&name.contentEquals(t.getText()));
                 while(tile!=null&&!tile.isLongClickable())tile=tile.getParent() instanceof View p?p:null;
                 check(tile!=null&&tile.isClickable()&&tile.getWidth()>0,"Missing binary shortcut "+name);
                 check(name.equals(readTile(tile)),"Incorrect label for "+name);
-                merged.add(name);
+                if(fileLabels.contains(name))merged.add(name);
             }
-            report.append("Files: six inline tools and file search available\n");
+            report.append("Files: eight inline tools and file search available\n");
         });
     }
     private ArrayList<String> tiles(){

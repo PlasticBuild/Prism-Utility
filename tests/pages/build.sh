@@ -7,7 +7,7 @@ bt="$t/android-16"
 out="$root/out/page-tests"
 mkdir -p "$out"/{classes,dex}
 "$bt/aapt2" link -o "$out/raw.apk" --manifest tests/pages/AndroidManifest.xml -I "$t/android.jar"
-javac --release 17 -encoding UTF-8 -cp "$t/android.jar" -d "$out/classes" tests/pages/*.java tests/Av1Check.java
+javac --release 17 -encoding UTF-8 -cp "$t/android.jar:$root/out/x86_64/app.jar" -d "$out/classes" tests/pages/*.java tests/Av1Check.java
 jar cf "$out/test.jar" -C "$out/classes" .
 "$bt/d8" --release --min-api 32 --lib "$t/android.jar" --output "$out/dex" "$out/test.jar"
 python3 - "$out" <<'PY'

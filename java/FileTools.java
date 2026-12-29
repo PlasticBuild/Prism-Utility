@@ -97,6 +97,10 @@ final class FileTools {
                 a.startActivity(new Intent(a,PdfActivity.class).putExtra("path",row[2])
                     .setDataAndType(uri,mime).putExtra("inputName",name))));
         }
+        for(ArchiveTools op:List.of(ArchiveTools.EXTRACT, ArchiveTools.PACK)){
+            if(op==ArchiveTools.EXTRACT&&!ArchiveTools.accepts(name,mime))continue;
+            tools.add(new Choice(op.id,"Archives",op.title,op.icon,op.color,op.help,()->op.open(a,uri)));
+        }
         tools.addAll(other);
         LinearLayout box=a.box(false);
         box.setBackgroundColor(a.bg); a.pad(box,14,14);
@@ -175,7 +179,7 @@ final class FileTools {
                 String q=text.toString().trim().toLowerCase(Locale.ROOT);
                 adapter.items.clear();
                 for(Choice c:tools){
-                    String key=(c.title+" "+c.group+(utilities.contains(c.id)?" pine tools":"")).toLowerCase(Locale.ROOT);
+                    String key=(c.title+" "+c.group+ArchiveTools.search(c.id)+(utilities.contains(c.id)?" pine tools":"")).toLowerCase(Locale.ROOT);
                     if(Arrays.stream(q.split("\\s+")).allMatch(key::contains))adapter.items.add(c);
                 }
                 adapter.notifyDataSetChanged();list.setSelection(0);

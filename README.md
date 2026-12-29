@@ -2,7 +2,7 @@
 
 An Android toolbox with offline conversion tools for phones and foldables. Prism combines video, audio, photo and PDF editors with local utilities from [Ripple AI](https://github.com/PlasticBuild/Ripple-AI).
 
-**0.4.2 • ARM64 test build • Android 12L or newer**
+**0.5.0 • ARM64 test build • Android 12L or newer**
 
 ### What you can do
 
@@ -13,17 +13,19 @@ An Android toolbox with offline conversion tools for phones and foldables. Prism
 - **Photos** — edit, combine, convert or compress photos. Crop, flip, adjust exposure and color, apply looks, draw or add text with undo and redo. Arrange two to eight photos side by side, stacked or in a grid with adjustable spacing and background. Filter the 63 shortcuts by image editing, effects, analysis, generators or colors.
 - **Photo formats** — export JPEG, PNG, WebP (lossy or lossless), BMP and TIFF. Single PNG and WebP images support transparency. Input support depends on the device decoder. TIFF is export only. Animated images use the first frame. The app saves new still images without copying metadata. Large images may be scaled down to fit memory, with ceilings of 16 MP per single image, 12 MP per collage and 16,383 pixels per side.
 - **PDF Editing** — use the PDF Editor for text overlays, highlights, drawing, signatures, shapes and page organization. Save a new PDF. Use Edit PDF Text for changing existing text. Choose from 126 individual PDF editing, conversion, and workflow tools directly from the PDF page. The APK includes its offline assets, fonts, and English and Turkish OCR data.
-- **Home** — see Pinned tools, Frequently used, Recently used and a small Essentials group.
+- **Home** — choose Essentials and rearrange Pinned tools, Frequently used, Recently used and Essentials.
 - **Utilities** — choose from 47 tools for text, lists, code and data, numbers and dates, or random generators.
-- **Files** — scroll below the storage locations at the top level of **All Files** to split, join, encode, decode or generate binary files. Tap a file to see tools that accept it.
+- **Files** — scroll below the storage locations at the top level of **All Files** to compress, extract, split, join, encode, decode or generate files. Tap a file to see tools that accept it.
 
 The 112 utilities formerly on the Pine tab are now part of Utilities, Photos and Files. Search for **Pine** from any tool page to see the full collection. Existing pins, usage rankings and shortcut colors carry over.
 
-Swipe left or right between **Home**, **Video**, **Audio**, **Photos**, **PDF**, **Utilities** and **Files**, or tap a destination in the bottom bar or side rail. Each tool page remembers your position. Search across all 255 distinct tools from any tool page. Each tile opens its editor directly. For media, choose one or more files, then tap **Preview** or **Export**. For joins, hold a filename and drag to reorder. Tap **Advanced controls** for track selection, video filters and tags. Files go to **Downloads/Prism** by default. The Files tab can open, share, rename or remove exports.
+Swipe left or right between **Home**, **Video**, **Audio**, **Photos**, **PDF**, **Utilities** and **Files**, or tap a destination in the bottom bar or side rail. Each tool page remembers your position. Search across all 257 distinct tools from any tool page. Each tile opens its editor directly. For media, choose one or more files, then tap **Preview** or **Export**. For joins, hold a filename and drag to reorder. Tap **Advanced controls** for track selection, video filters and tags. Files go to **Downloads/Prism** by default. The Files tab can open, share, rename or remove exports.
 
 Long-press any tool card or a compatible tool in Files to view its explanation and a compact input/output illustration. Tap Open tool to continue.
 
 ### Home and foldable layouts
+
+Tap **Edit Home** and drag a dotted handle to move a section or rearrange its tools. Tap a handle for move commands. Open **Edit Essentials** to search the entire catalog, select or remove shortcuts, then tap **Apply** and **Done**. Each tool appears once. Choosing a pinned tool in the picker moves it to Essentials. Pinning it again takes priority. Recently used and Frequently used still update with your activity. **Reset** restores the default layout and automatic Essentials while keeping current pins and usage history.
 
 The first six **Essentials** are Video Editor, Audio Editor, Photo Editor, PDF Editor, Video Converter and Photo Converter. When another group already shows one of these, Home fills its slot with another common tool. Unpinned tools appear under **Recently used** after one visit and qualify for **Frequently used** after two. Long-press a shortcut and choose **Pin to Home**. Rankings and pins stay on your device. The app keeps each tool’s icon color consistent across tabs and accent themes.
 
@@ -42,6 +44,16 @@ The grid packs more shortcuts into wider windows. Large screens move navigation 
 ### Appearance and support
 
 Choose System, Light, Dark or AMOLED in Settings. AMOLED uses black backgrounds and dark cards. Select one of ten accent colors or enter a custom six-digit hex color; Prism adapts the accent for readable contrast. PDF tools retain their independent document rendering and use the accent and AMOLED backgrounds where the workspace supports them. The Donate item opens [PlasticBuild on Ko-fi](https://ko-fi.com/plasticbuild) in a browser.
+
+### Archives
+
+Both tools are in **Files → All Files → File tools**. You can also tap an existing file in Files to start with that file. Prism processes archives on your device.
+
+- **Compress files** accepts multiple files and folders. Choose ZIP for WinZip compatibility, 7z for more compression settings, or TAR to bundle files. TAR.GZ, TAR.BZ2, TAR.XZ, TAR.ZST and TAR.LZ4 combine both steps. GZ, BZ2, XZ, ZST and LZ4 accept one file.
+- Select a compression level from Fastest through Ultra. ZIP and 7z also support Store and an optional password. The file names remain visible in archives created by Prism. Keep the password somewhere safe.
+- **Advanced** can test a completed archive before saving. For 7z, choose LZMA2, LZMA, Deflate or BZip2. With either LZMA method, choose an automatic dictionary or one between 256 KiB and 8 MiB.
+- **Extract files** previews the contents and allows individual files, entire folders or everything to be extracted into a new folder. It also reads common RAR and RAR5 archives. RAR is extraction only. Encrypted RAR, split volumes, special file types, links and some uncommon compression methods are unsupported.
+- Outputs appear under **Downloads/Prism** or a folder you choose. Use the folder picker to preserve empty directories. Leave Prism open until the task completes and allow space for temporary copies of the inputs and output. Each operation supports up to 20,000 entries and 64 path components. Use Files → Exports for the resulting archive or up to 100 recent outputs per extraction.
 
 ### Files and AV1
 
@@ -86,7 +98,7 @@ rustup target add --toolchain 1.90.0 aarch64-linux-android
 RUSTUP_TOOLCHAIN=1.90.0 bash assemble.sh
 ```
 
-The signed APK is written to `out/arm64-v8a/Prism-Utility-0.4.2.apk`. The script creates a local test identity in the ignored `.cache` folder. Keep that identity for your own upgrades. To use your own keystore, set `KEYSTORE` and `PASSFILE` to absolute paths before building. Never commit those files.
+The signed APK is written to `out/arm64-v8a/Prism-Utility-0.5.0.apk`. The script creates a local test identity in the ignored `.cache` folder. Keep that identity for your own upgrades. To use your own keystore, set `KEYSTORE` and `PASSFILE` to absolute paths before building. Never commit those files.
 
 ### Tests
 

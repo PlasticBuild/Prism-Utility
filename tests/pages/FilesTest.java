@@ -37,8 +37,16 @@ public final class FilesTest extends Instrumentation {
                 main=startActivitySync(new Intent(Intent.ACTION_MAIN).setClassName(APP,APP+".Main")
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TASK));
                 waitForIdleSync();
-                click("Files"); click("All Files");
-                if(mode.startsWith("spacing")){
+                if(!mode.startsWith("home-")&&!mode.equals("archivetypes")){
+                    click("Files");click("All Files");
+                }
+                if(mode.startsWith("home-")){
+                    report.append(HomeEditCheck.run(this,main,mode.equals("home-reset")));
+                }else if(mode.equals("archivetypes")){
+                    Object verified=Class.forName(APP+".ArchiveCheck").getMethod("run",android.content.Context.class).invoke(null,main);
+                    if(!(verified instanceof String passed)||!passed.startsWith("PASS"))throw new AssertionError("Archive format checks: "+verified);
+                    report.append(passed).append("\n");
+                }else if(mode.startsWith("spacing")){
                     spacing(report);
                 }else if("help".equals(mode)){
                     helpChecks(report);
@@ -49,7 +57,7 @@ public final class FilesTest extends Instrumentation {
                 switch(mode){
                     case "files","wide" -> {
                         tapFile("prism-sample.mp4");
-                        options(List.of("Video Converter","Convert to AV1","Video to Audio","Join Video"),List.of("Split PDF","Cut Audio"));
+                        options(List.of("Video Converter","Convert to AV1","Video to Audio","Join Video","Compress files"),List.of("Split PDF","Cut Audio","Extract files"));
                         pick("Convert to AV1");
                         expect("AV1 prefill",()->((List<?>)field(main,"sources")).size()==1
                                 && "av1".equals(((Map<?,?>)field(main,"opts")).get("vcodec"))
@@ -84,6 +92,7 @@ public final class FilesTest extends Instrumentation {
                         ui(()->dialog().dismiss());
                         report.append("Verified Exports and PDF tools on a saved file.\n");
                     }
+                    case "archives","archives-wide" -> report.append(ArchiveEditorCheck.run(this,main,mode.equals("archives-wide")));
                     case "mix" -> report.append(MixCheck.run(this,main));
                     case "fold" -> report.append(FoldCheck.run(this,main));
                     case "editors" -> {mediaEditor(true,report);mediaEditor(false,report);}
@@ -156,6 +165,9 @@ public final class FilesTest extends Instrumentation {
         }finally{inst.removeMonitor(monitor);}
     }
     private static void helpChecks(StringBuilder report){
+        preview("Compress files","Pack files");helpButton("Close");
+        preview("Extract files","Look inside");pinAndRemove("Extract files","archive-extract");
+        click("Files");
         preview("Join binary files","Combine binary files");
         pinAndRemove("Join binary files","FILE_JOIN");
         for(String[] entry:new String[][]{{"Video Tools","Video Converter","Change the video format"},{"PDF Editing","PDF Editor","Annotate"},{"Photo Tools","Rotate","Rotate an image"}}){
@@ -227,8 +239,10 @@ public final class FilesTest extends Instrumentation {
     private static void fileTools(boolean present){
         expect("inline file tools visibility "+present,()->{
             View name=find(root(),v->v instanceof TextView t&&t.isAccessibilityHeading()&&"File tools".contentEquals(t.getText()));
-            if(!present)return name==null&&shortcut("Join binary files")==null;
-            if(name==null||name.getHeight()==0||shortcut("Join binary files")==null)return false;
+            for(String label:List.of("Compress files","Extract files","Join binary files"))
+                if((shortcut(label)!=null)!=present)return false;
+            if(!present)return name==null;
+            if(name==null||name.getHeight()==0)return false;
             var grid=(GridView)field(field(main,"browser"),"list");
             if(!grid.isShown())return true;
             if(grid.getChildCount()==0)return false;
@@ -315,17 +329,17 @@ public final class FilesTest extends Instrumentation {
         geometry();
         r.append("PASS: AMOLED black, Teal accent, settings persisted and Ko-fi browser intent.\n");
     }
-    private static Object field(Object o,String name){
+    static Object field(Object o,String name){
         try{var f=o.getClass().getDeclaredField(name);f.setAccessible(true);return f.get(o);}
         catch(Exception e){throw new AssertionError(e);}
     }
-    private static void ui(Runnable task){
+    static void ui(Runnable task){
         var error=new AtomicReference<Throwable>();
         inst.runOnMainSync(()->{try{task.run();}catch(Throwable e){error.set(e);}});
         if(error.get()!=null)throw new AssertionError("UI failed",error.get());
         inst.waitForIdleSync();
     }
-    private static void expect(String title,BooleanSupplier ready){
+    static void expect(String title,BooleanSupplier ready){
         long end=SystemClock.elapsedRealtime()+16000;
         boolean[] done={false};
         while(SystemClock.elapsedRealtime()<end){
@@ -335,7 +349,7 @@ public final class FilesTest extends Instrumentation {
         }
         throw new AssertionError("Missing "+title);
     }
-    private static View find(View v,Predicate<View> test){
+    static View find(View v,Predicate<View> test){
         if(v==null||v.getVisibility()!=View.VISIBLE)return null;
         if(test.test(v))return v;
         if(v instanceof ViewGroup group)for(int i=0;i<group.getChildCount();i++){
@@ -345,7 +359,7 @@ public final class FilesTest extends Instrumentation {
         return null;
     }
     private static View root(){return main.getWindow().getDecorView();}
-    private static void click(String text){
+    static void click(String text){
         expect(text,()->{
             var v=find(root(),x->text.equals(x.getContentDescription())&&x.isClickable());
             return v!=null&&v.performClick();
@@ -435,7 +449,7 @@ public final class FilesTest extends Instrumentation {
     }
     static Activity pick(String title){
         String target=title.matches("Convert to AV1|Video Editor|Audio Editor")?null:
-                title.contains("Photo")?"PhotoActivity":title.endsWith(" PDF")||title.equals("PDF Editor")?"PdfActivity":"PineActivity";
+                title.matches("Compress files|Extract files")?"ArchiveActivity":title.contains("Photo")?"PhotoActivity":title.endsWith(" PDF")||title.equals("PDF Editor")?"PdfActivity":"PineActivity";
         ActivityMonitor monitor=target==null?null:inst.addMonitor(APP+"."+target,null,false);
         try{
             expect("choices for "+title,()->choices()!=null);

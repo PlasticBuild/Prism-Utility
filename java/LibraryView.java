@@ -37,7 +37,7 @@ public final class LibraryView {
         @Override protected int sizeOf(String key, Bitmap value) { return value.getAllocationByteCount(); }
     };
 
-    private static SharedPreferences history(Context c) { return c.getSharedPreferences(HISTORY, Context.MODE_PRIVATE); }
+    static SharedPreferences history(Context c) { return c.getSharedPreferences(HISTORY, Context.MODE_PRIVATE); }
 
     private static String displayName(ContentResolver cr, Uri uri, String fallback) {
         try (Cursor c = cr.query(uri, new String[]{NAME}, null, null, null)) {

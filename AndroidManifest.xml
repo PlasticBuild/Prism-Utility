@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.plasticbuild.prism" android:versionCode="10" android:versionName="0.4.2">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.plasticbuild.prism" android:versionCode="11" android:versionName="0.5.0">
     <uses-sdk android:minSdkVersion="32" android:targetSdkVersion="36"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING"/>
@@ -14,6 +14,7 @@
             <intent-filter><action android:name="android.intent.action.SEND"/><action android:name="android.intent.action.SEND_MULTIPLE"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="video/*"/><data android:mimeType="audio/*"/></intent-filter>
             <intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><data android:scheme="content"/><data android:mimeType="video/*"/><data android:mimeType="audio/*"/></intent-filter>
         </activity>
+        <activity android:name=".ArchiveActivity" android:exported="false" android:configChanges="orientation|screenLayout|screenSize|smallestScreenSize|keyboardHidden|uiMode|density" android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".PhotoActivity" android:exported="false" android:configChanges="orientation|screenLayout|screenSize|smallestScreenSize|keyboardHidden|uiMode|density" android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".PdfActivity" android:exported="false" android:configChanges="orientation|screenLayout|screenSize|smallestScreenSize|keyboardHidden|uiMode|density" android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".PineActivity" android:exported="false" android:configChanges="orientation|screenLayout|screenSize|smallestScreenSize|keyboardHidden|uiMode|density" android:windowSoftInputMode="adjustResize"/>

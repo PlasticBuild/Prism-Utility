@@ -45,9 +45,14 @@ sleep 2
 check_swipe_navigation phone
 adb shell wm size 480x800
 sleep 2
-for mode in files av1 pine photos editors mix fold pdf wide spacing-wide spacing-phone spacing-compact spacing-no-access appearance help pdf-theme;do
+for mode in home-edit home-reset files av1 pine photos editors mix fold pdf wide spacing-wide spacing-phone spacing-compact spacing-no-access appearance help pdf-theme archives archives-wide archivetypes;do
     if [[ "$mode" == wide ]];then adb shell wm size 1200x900; sleep 2; check_swipe_navigation wide;fi
     case "$mode" in
+        home-edit) adb shell wm size 480x1120; sleep 2;;
+        home-reset) adb shell wm size 1200x900; sleep 2;;
+        files) adb shell wm size 480x800; sleep 2;;
+        archives) adb shell wm size 480x900; sleep 2;;
+        archives-wide) adb shell wm size 1200x900; sleep 2;;
         spacing-phone) adb shell wm size 411x1050; adb shell settings put system font_scale 1.3; sleep 2;;
         spacing-compact) adb shell wm size 900x440; adb shell settings put system font_scale 1.0; sleep 2;;
         pdf-theme) adb shell appops set --uid com.plasticbuild.prism MANAGE_EXTERNAL_STORAGE allow; sleep 1;;

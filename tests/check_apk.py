@@ -40,7 +40,7 @@ with zipfile.ZipFile(sys.argv[1]) as apk, zipfile.ZipFile(sys.argv[2]) as ripple
         n = "assets/ocr-quality/" + lang + ".traineddata"
         assert apk.read(n) == ripple.read(n)
     native = [x for x in entries if x.endswith(".so")]
-    assert len(native) == 11 and "lib/arm64-v8a/libplanner.so" in native
+    assert len(native) == 12 and "lib/arm64-v8a/libarchive-jni.so" in native and "lib/arm64-v8a/libplanner.so" in native
     for lib in native:
         binary = apk.read(lib)
         assert binary[:5] == b"\x7fELF\x02" and struct.unpack_from("<H",binary,18)[0] == 183
@@ -49,9 +49,9 @@ with zipfile.ZipFile(sys.argv[1]) as apk, zipfile.ZipFile(sys.argv[2]) as ripple
         for ph in range(phoff,phoff+size*count,size):
             if struct.unpack_from("<I",binary,ph)[0] == 1:
                 assert struct.unpack_from("<Q",binary,ph+48)[0] >= 16384, lib
-    dex = apk.read("classes.dex")
+    dex = b"".join(apk.read(x) for x in entries if re.fullmatch(r"classes[0-9]*[.]dex", x))
     for dependency in ("com/arthenica/smartexception/PackageLoader","com/arthenica/ffmpegkit/FFmpegKit","com/google/zxing/BarcodeFormat","com/google/gson/Gson","kotlin/jvm/internal/Intrinsics"):
         assert ("L"+dependency+";").encode() in dex, dependency
-    for component in ("Main","ExportService","PdfActivity","PhotoActivity","PhotoEngine","PhotoEditor","HomeLayout","MediaEditor","TrackStudio","TrackCanvas","MixGraph","TrackMonitor","Tracks","PineActivity","Dashboard","PdfCatalog","Planner","Hardware","Timeline","Commands","Media","LibraryView"):
+    for component in ("Main","ArchiveActivity","ArchiveEngine","ExportService","PdfActivity","PhotoActivity","PhotoEngine","PhotoEditor","HomeLayout","MediaEditor","TrackStudio","TrackCanvas","MixGraph","TrackMonitor","Tracks","PineActivity","Dashboard","PdfCatalog","Planner","Hardware","Timeline","Commands","Media","LibraryView"):
         assert ("Lcom/plasticbuild/prism/" + component + ";").encode() in dex
     print(len(docs),"document assets,",len(aliases),"shared aliases,",len(native),"ARM64 libraries and both OCR models validated.")

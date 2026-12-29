@@ -1,0 +1,32 @@
+Prism Utility archive components
+
+The Apache License, Version 2.0, is in Apache-2.0.txt in this directory.
+The following components use that license in this distribution.
+
+Apache Commons Compress 1.28.0, IO 2.20.0 and Lang 3.18.0
+https://commons.apache.org/
+See compress-NOTICE.txt, cio-NOTICE.txt and lang-NOTICE.txt.
+
+Zip4j 2.11.5
+Copyright 2010 Srikanth Reddy Lingala
+https://github.com/srikanth-lingala/zip4j/tree/v2.11.5
+
+libarchive-android 1.1.7
+Copyright 2023 Google LLC
+https://github.com/zhanghai/libarchive-android/tree/v1.1.7
+
+Mbed TLS (libmbedcrypto)
+Copyright The Mbed TLS Contributors
+https://github.com/Mbed-TLS/mbedtls/tree/068ff080b369adfac81509f9b57b2afabaf82dc5
+The upstream project offers Apache-2.0 OR GPL-2.0-or-later.
+
+BLAKE2 reference code in libarchive
+Copyright 2012, Samuel Neves
+See Libarchive.txt for the upstream notice and license options.
+
+Additional components
+
+Libarchive.txt includes the distribution and contributor notices for
+libarchive 3.8.8, including the compress filters and their UC Regents
+notices. Compression.txt includes notices and licenses for XZ for Java,
+XZ Utils (liblzma), zlib, bzip2, LZ4, xxHash and Zstandard.

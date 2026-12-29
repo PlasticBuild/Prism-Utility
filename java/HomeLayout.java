@@ -46,6 +46,7 @@ final class HomeLayout extends LinearLayout {
         }
     }
     @Override public boolean dispatchTouchEvent(MotionEvent event){
+        if(a.dashboard!=null&&a.dashboard.editingHome())return super.dispatchTouchEvent(event);
         int action=event.getActionMasked();
         if(action==MotionEvent.ACTION_DOWN){
             x=event.getX();y=event.getY();drag=false;

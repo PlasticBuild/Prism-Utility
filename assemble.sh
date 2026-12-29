@@ -17,6 +17,13 @@ get(){
   echo "$sum  $dest" | sha256sum --check -
 }
 maven=https://repo.maven.apache.org/maven2
+get "$TOOLS/archive.aar" "$maven/me/zhanghai/android/libarchive/library/1.1.7/library-1.1.7.aar" 060587bbec1b6b79f8b1fd02eebfbe638174d7889a6c3cfd6ce3f34b5da4d46b
+get "$TOOLS/compress.jar" "$maven/org/apache/commons/commons-compress/1.28.0/commons-compress-1.28.0.jar" e1522945218456f3649a39bc4afd70ce4bd466221519dba7d378f2141a4642ca
+get "$TOOLS/cio.jar" "$maven/commons-io/commons-io/2.20.0/commons-io-2.20.0.jar" df90bba0fe3cb586b7f164e78fe8f8f4da3f2dd5c27fa645f888100ccc25dd72
+get "$TOOLS/lang.jar" "$maven/org/apache/commons/commons-lang3/3.18.0/commons-lang3-3.18.0.jar" 4eeeae8d20c078abb64b015ec158add383ac581571cddc45c68f0c9ae0230720
+get "$TOOLS/xz.jar" "$maven/org/tukaani/xz/1.10/xz-1.10.jar" 95c63c1a55b22dd6453890a419cc1a640f790bbf7d8ae82db1e30aefefb08888
+get "$TOOLS/zip4j.jar" "$maven/net/lingala/zip4j/zip4j/2.11.5/zip4j-2.11.5.jar" fee9a941f286166d4a19719d818f20e9f3addb3cbd7291c08b67f0e0ce75a9fd
+unzip -qo "$TOOLS/archive.aar" -d "$TOOLS/archive"
 get "$TOOLS/bt.zip" https://dl.google.com/android/repository/build-tools_r36_linux.zip 5d9ac77fb6ff43d9da518a337b4fcf8f9097113df531d99ccefe80ef7ce8250b
 get "$TOOLS/android.jar" https://raw.githubusercontent.com/Sable/android-platforms/master/android-36/android.jar d9eb9da824d9e247a352f570f01e1169e725b2954bca9e283a71786c59b59f9a
 get .cache/k.zip https://github.com/JetBrains/kotlin/releases/download/v2.2.21/kotlin-compiler-2.2.21.zip a623871f1cd9c938946948b70ef9170879f0758043885bbd30c32f024e511714
