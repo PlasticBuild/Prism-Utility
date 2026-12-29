@@ -67,7 +67,9 @@ public final class SwipeTest extends Instrumentation {
             }
             ui(()->check(button("Settings").performClick(),"Settings button"));
             drag(ScrollView.class,.18f,.55f,.82f,.55f);
-            ui(()->heading("Settings"));
+            ui(()->{heading("Settings");check(main.hasWindowFocus(),"Settings drag activated a row");});
+            drag(ScrollView.class,.82f,.10f,.18f,.10f);
+            ui(()->{heading("Settings");check(main.hasWindowFocus(),"Reverse Settings drag activated a row");});
             ui(()->main.onBackPressed());
             selected(5);
             swipe(false,4);

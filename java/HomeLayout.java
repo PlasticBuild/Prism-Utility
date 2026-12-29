@@ -6,15 +6,17 @@ import android.view.*;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.*;
 
-/** Own horizontal gestures only on the main pages. Let lists handle vertical motion. */
+/** Swipe between home tabs. In Settings, consume sideways drags without triggering the row
+ * under the finger. The scroll view itself handles only vertical gestures. */
 final class HomeLayout extends LinearLayout {
     private final Main a;
     private final int slop;
+    private final boolean tabs;
     private final Rect bounds=new Rect();
     private float x,y;
     private boolean candidate,drag;
     HomeLayout(Main a){
-        super(a);this.a=a;setOrientation(VERTICAL);
+        super(a);this.a=a;tabs=a.page<2;setOrientation(VERTICAL);
         slop=ViewConfiguration.get(a).getScaledTouchSlop();
     }
     private boolean reserved(View view,int x,int y){
@@ -59,16 +61,17 @@ final class HomeLayout extends LinearLayout {
                 else {
                     MotionEvent cancel=MotionEvent.obtain(event);
                     cancel.setAction(MotionEvent.ACTION_CANCEL);super.dispatchTouchEvent(cancel);cancel.recycle();
-                    drag=true;content().animate().cancel();content().setAlpha(1);
+                    drag=true;
+                    if(tabs){content().animate().cancel();content().setAlpha(1);}
                 }
             }
         }
         if(!drag)return super.dispatchTouchEvent(event);
         if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){
             drag=false;
-            settle(candidate&&Math.abs(dx)>Math.abs(dy)*1.25f?dx:0);
+            if(tabs)settle(candidate&&Math.abs(dx)>Math.abs(dy)*1.25f?dx:0);
             candidate=false;
-        }else if(candidate){
+        }else if(tabs&&candidate){
             float limit=a.dp(canGo(next(dx))?82:15);
             content().setTranslationX(Math.max(-limit,Math.min(limit,dx*.22f)));
         }

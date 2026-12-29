@@ -163,7 +163,7 @@ public class Main extends Activity {
         if(dashboard!=null){dashboard.rememberPosition();dashboard=null;}
         int y=keep&&scroll!=null?scroll.getScrollY():0;int revision=++generation;
         wide=getResources().getConfiguration().screenWidthDp;pad=wide>=720?28:14;
-        root=page<2?new HomeLayout(this):box(false);setContentView(root);colors();root.setBackgroundColor(bg);
+        root=page<=2?new HomeLayout(this):box(false);setContentView(root);colors();root.setBackgroundColor(bg);
         root.setOnApplyWindowInsetsListener((v,i)->{
             Insets z=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
             int limit=Math.max(0,(v.getWidth()-dp(1120))/2);v.setPadding(Math.max(limit,z.left),z.top,Math.max(limit,z.right),z.bottom);return i;
