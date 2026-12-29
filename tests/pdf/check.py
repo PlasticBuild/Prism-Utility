@@ -74,4 +74,8 @@ print("Opened",len(opened),"tools.",dict(collections.Counter(results.values())))
 if len(sys.argv)==2:
     assert len(opened)==125, "Missing tools"
     assert all(results.get(k+"-to-pdf")=="PDF reopened" for k in ("pub","vsd","wpd","wps"))
+else:
+    assert opened==set(sys.argv[2].split(",")), "Not all tools opened"
+    for key in opened & {"wpd-to-pdf","wps-to-pdf","pub-to-pdf","vsd-to-pdf"}:
+        assert results.get(key)=="PDF reopened", key
 assert not any(status in ("Check failed","fail","timeout","running") for status in results.values())

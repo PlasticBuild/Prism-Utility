@@ -5,8 +5,20 @@ adb install -r out/x86_64/Prism-Utility-*.apk
 adb install -r -t out/page-tests/PagesTest.apk
 adb install -r -t out/pdf-tests/PdfTest.apk
 adb shell am instrument -w com.plasticbuild.prism.pages/.PagesTest | tee out/pages.log
-adb shell am instrument -w -e count 2 -e mode "${1:-all}" com.plasticbuild.prism.batch/.Batch |
-    tee out/android.log | grep --line-buffered -v 'QA!bytes '
-python3 tests/pdf/check.py out/android.log "$@"
+# Close each small batch before testing more documents, like returning to the app.
+python3 tests/pdf/groups.py "$@" > out/groups.txt
+failed=0
+idx=0
+while read -r list <&3; do
+    idx=$((idx+1))
+    log="out/android-$idx.log"
+    echo "Testing $list"
+    timeout 480 adb shell am instrument -w -e count 1 -e mode "$list" com.plasticbuild.prism.batch/.Batch </dev/null |
+        tee "$log" | grep --line-buffered -v 'QA!bytes ' || failed=1
+    python3 tests/pdf/check.py "$log" "$list" || failed=1
+    grep -q 'QA!done' "$log" || failed=1
+    adb get-state || { free -h; df -h .; sudo dmesg |grep -Ei "killed process|out of memory|segfault" | tail -8; exit 1; }
+done 3< out/groups.txt
 grep -q 'PASS: all five' out/pages.log
-grep -q 'QA!done' out/android.log
+test "$idx" -gt 0
+exit "$failed"

@@ -89,6 +89,8 @@ public final class Batch extends Instrumentation {
                 }
             }
             runOnMainSync(()->{
+                // Keep CI bitmap rendering independent of the virtual GPU.
+                web.setLayerType(android.view.View.LAYER_TYPE_SOFTWARE,null);
                 web.setWebChromeClient(new WebChromeClient(){
                     @Override public boolean onConsoleMessage(ConsoleMessage msg){
                         String text=msg.message();
