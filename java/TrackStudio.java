@@ -129,10 +129,17 @@ final class TrackStudio {
             confirm("Multitrack uses its own layers. Clear the single-clip crop and subtitle or music attachments? You can add music as a new track.",this::initialize);
         }else initialize();
     }
+    /** Keep the base video visible on import. Additional layers start in alternating corners. */
+    private void placeLayer(Clip clip,int layer){
+        if(layer<=0)return;
+        clip.scale=.4;
+        clip.x=(layer-1)%2==0?.94:.06;
+        clip.y=(layer-1)%4<2?.92:.08;
+    }
     private void initialize(){
         try{
             Tracks p=new Tracks(a.tool.equals("vedit"));project=p;
-            boolean picture=false;
+            int pictures=0;
             for(int i=0;i<a.sources.size();i++){
                 Media m=media(i);
                 if(m==null)throw new IllegalArgumentException("Wait for the media to load, or remove unreadable files.");
@@ -140,15 +147,17 @@ final class TrackStudio {
                 boolean video=p.video&&source.width>0;
                 if(!video&&!source.hasAudio)throw new IllegalArgumentException("Choose a clip with an audio track.");
                 if(!Double.isFinite(source.duration)||source.duration<MIN)throw new IllegalArgumentException("This file has no usable duration.");
-                if(video&&!picture){sizeFrom(source);picture=true;}
+                if(video&&pictures==0)sizeFrom(source);
                 Lane lane=addLane(video);
                 ArrayList<double[]> sections=new ArrayList<>(Commands.ranges(i==0?a.opts.get("ranges"):null,source.duration,ExportService.yes(a.opts,"remove")));
                 if(sections.isEmpty())sections.add(new double[]{0,source.duration});
                 for(double[] part:sections){
                     Clip c=new Clip(i,part[1]);c.start=lane.end();c.in=part[0];
+                    if(video)placeLayer(c,pictures);
                     if(i==0)c.audioTrack=ExportService.n(a.opts,"atrack",0);
                     put(lane,c);
                 }
+                if(video)pictures++;
             }
             project.selectedLane=0;project.selectedClip=0;fit();
             clean(a.opts);a.opts.putIfAbsent("limiter","true");a.section="";a.go(3);
@@ -192,9 +201,7 @@ final class TrackStudio {
                 if(!Double.isFinite(m.input.duration)||m.input.duration<MIN)throw new IllegalArgumentException("Clip duration is unavailable.");
                 Clip c=new Clip(i,m.input.duration);
                 c.start=placement==1?l.end():at;
-                if(l.video&&!current&&project.lanes.stream().anyMatch(v->v.video&&!v.clips.isEmpty())){
-                    c.scale=.4;c.x=.94;c.y=.92;
-                }
+                if(l.video&&!current)placeLayer(c,(int)project.lanes.stream().filter(v->v.video&&!v.clips.isEmpty()).count());
                 put(l,c);if(current)at=c.end();
             }
             remember(old);panel=0;project.cursor=project.clip().start;
@@ -283,6 +290,14 @@ final class TrackStudio {
         timeline.sync();
     }
     void draw(){
+        // Keep the destination lane, cursor and source indices stable until all probes finish.
+        if(!pending.isEmpty()){
+            a.title("Importing clips");
+            a.hint("Reading "+pending.size()+" clips. Your existing edit is preserved.");
+            a.body.addView(a.button("Cancel import",false,()->{pending.clear();placement=0;a.refresh();}),F,W);
+            a.controlsPane();
+            return;
+        }
         LinearLayout intro=a.box(true);a.gap(a.body,4);
         TextView title=a.text(project.title.isBlank()?"Multitrack":project.title,19,a.ink,true);
         title.setEllipsize(TextUtils.TruncateAt.END);title.setSingleLine();intro.addView(title,a.weight());
@@ -310,8 +325,7 @@ final class TrackStudio {
         key(history,"−",false,()->seekZoom(.5)).setContentDescription("Zoom out");
         key(history,"Fit",false,()->seekZoom(0));
         key(history,"＋",false,()->seekZoom(2)).setContentDescription("Zoom in");
-        if(!pending.isEmpty())a.hint("Reading new clips…");
-        else if(!a.failed.isEmpty())a.hint("One or more files are unavailable. Open Project → Sources to reconnect them.");
+        if(!a.failed.isEmpty())a.hint("One or more files are unavailable. Open Project → Sources to reconnect them.");
         else if(!a.expanded)a.hint("Tap the ruler to seek. Drag a selected clip or its edges to move or trim it. Pinch to zoom.");
         if(project.video)a.hint("The frame shows layer placement. Preview renders the final effects and audio from the playhead.");
         a.controlsPane();

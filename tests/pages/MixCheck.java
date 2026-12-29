@@ -15,7 +15,10 @@ import android.widget.TextView;
 import java.io.File;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
-import java.nio.file.Files;
+import android.media.MediaExtractor;
+import android.media.MediaCodec;
+import android.media.MediaFormat;
+import java.io.ByteArrayOutputStream;
 import java.util.*;
 import java.util.concurrent.Callable;
 import java.util.concurrent.FutureTask;
@@ -164,7 +167,9 @@ public final class MixCheck {
             check(ms>=500&&ms<890,"Preview did not begin at playhead, "+ms+"ms");
             region(md,125000,true);
         }
-        back(3);
+        tap("Done");
+        tap("Resume  ·  Video Editor");
+        await("resume original multitrack preview",()->part(0)!=null&&part(1)!=null&&part(2)!=null);
         Uri out=render(false);
         try(MediaMetadataRetriever md=new MediaMetadataRetriever()){
             md.setDataSource(main,out);
@@ -201,6 +206,7 @@ public final class MixCheck {
             ((Map<String,String>)get(main,"opts")).put("format","wav");
             method(main,"refresh").invoke(main);return true;
         });
+        LayoutShot.save(inst,main,"audio");
         byte[] data=decode(render(false));
         check(Math.abs(data.length/4-48000)<100,"Wrong mix duration "+data.length);
         check(tone(data,.1,0,440)>500&&tone(data,.1,1,880)<70,"Second lane started early");
@@ -211,18 +217,64 @@ public final class MixCheck {
         check(tone(data,.85,1,1320)<70&&tone(data,.85,1,880)>500,"Unexpected tail");
         back(3);back(1);
     }
+    // Reopen via the provider grant, exactly as a player would. Use Android's native decoder
+    // independently of the FFmpeg encoder, including a direct PCM read for the WAV export.
     private byte[] decode(Uri uri)throws Exception{
-        File pcm=File.createTempFile("prism-mix",".pcm",main.getCacheDir());
-        try(var fd=main.getContentResolver().openFileDescriptor(uri,"r")){
-            check(fd!=null,"Cannot reopen mix");
-            String[] args={"-loglevel","error","-y","-i","/proc/self/fd/"+fd.getFd(),"-map","0:a:0",
-                           "-ar","48000","-ac","2","-f","s16le",pcm.getPath()};
-            Object session=Class.forName("com.arthenica.ffmpegkit.FFmpegKit")
-                .getMethod("executeWithArguments",String[].class).invoke(null,(Object)args);
-            Object rc=session.getClass().getMethod("getReturnCode").invoke(session);
-            check(rc!=null&&rc.getClass().getMethod("getValue").invoke(rc).equals(0),"Cannot decode exported audio");
-            return Files.readAllBytes(pcm.toPath());
-        }finally{pcm.delete();}
+        MediaExtractor input=new MediaExtractor();
+        MediaCodec decoder=null;
+        try{
+            input.setDataSource(main,uri,null);
+            int track=0;
+            while(track<input.getTrackCount()&&!input.getTrackFormat(track).getString(MediaFormat.KEY_MIME).startsWith("audio/"))track++;
+            check(track<input.getTrackCount(),"No audio stream");
+            input.selectTrack(track);
+            MediaFormat format=input.getTrackFormat(track);
+            check(format.getInteger(MediaFormat.KEY_SAMPLE_RATE)==48000&&format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)==2,
+                    "Expected stereo at 48 kHz: "+format);
+            String mime=format.getString(MediaFormat.KEY_MIME);
+            var samples=new ByteArrayOutputStream();
+            if("audio/raw".equals(mime)){
+                var buf=java.nio.ByteBuffer.allocate(256*1024);
+                for(;;){
+                    buf.clear();
+                    int n=input.readSampleData(buf,0);
+                    if(n<0)break;
+                    samples.write(buf.array(),0,n);
+                    if(!input.advance())break;
+                }
+                return samples.toByteArray();
+            }
+            decoder=MediaCodec.createDecoderByType(mime);
+            decoder.configure(format,null,null,0);decoder.start();
+            var info=new MediaCodec.BufferInfo();
+            boolean sentEnd=false;
+            long deadline=SystemClock.elapsedRealtime()+12000;
+            while(SystemClock.elapsedRealtime()<deadline){
+                int slot=sentEnd?-1:decoder.dequeueInputBuffer(10000);
+                if(slot>=0){
+                    var buf=decoder.getInputBuffer(slot);buf.clear();
+                    int n=input.readSampleData(buf,0);
+                    if(n<0){
+                        decoder.queueInputBuffer(slot,0,0,0,MediaCodec.BUFFER_FLAG_END_OF_STREAM);
+                        sentEnd=true;
+                    }else{
+                        decoder.queueInputBuffer(slot,0,n,input.getSampleTime(),0);
+                        input.advance();
+                    }
+                }
+                int index=decoder.dequeueOutputBuffer(info,10000);
+                if(index>=0){
+                    if(info.size>0){
+                        var bytes=new byte[info.size];
+                        var buf=decoder.getOutputBuffer(index);
+                        buf.position(info.offset);buf.get(bytes);samples.write(bytes);
+                    }
+                    decoder.releaseOutputBuffer(index,false);
+                    if((info.flags&MediaCodec.BUFFER_FLAG_END_OF_STREAM)!=0)return samples.toByteArray();
+                }
+            }
+            throw new AssertionError("Audio decoder never reached the end");
+        }finally{if(decoder!=null)decoder.release();input.release();}
     }
     // 50 ms gives a whole number of cycles for each fixture frequency.
     private static double tone(byte[] data,double time,int channel,int hz){

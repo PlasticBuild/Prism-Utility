@@ -34,6 +34,7 @@ final class FoldCheck {
         await("phone timeline",()->project()!=null&&count()==1&&layout(false));
         // A metadata callback can trigger one final refresh after source selection.
         await("ready timeline",()->layout(false)&&canvas().isLaidOut());
+        LayoutShot.save(inst,main,"timeline");
         // Select the first clip and scrub the ruler to its midpoint, using real view events.
         ui(()->gesture(.5,false,0,0));
         ui(()->gesture(.5,true,0,0));
@@ -60,6 +61,7 @@ final class FoldCheck {
             size("1200x900");
             await("unfolded two-pane editor",()->layout(true));
             ui(()->check(snapshot[0].equals(fingerprint()),"Project changed while unfolding"));
+            LayoutShot.save(inst,main,"timeline");
             boolean[] previous=new boolean[1];
             ui(()->previous[0]=(Boolean)field(main,"expanded"));
             tap("Switch editing mode");

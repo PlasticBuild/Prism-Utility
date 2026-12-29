@@ -60,4 +60,6 @@ for mode in files av1 pine photos editors mix fold pdf wide spacing-wide spacing
         adb logcat -d -s AndroidRuntime:E chromium:E | tail -40 || true
     fi
 done
+mkdir -p out/layouts
+adb pull /sdcard/Android/data/com.plasticbuild.prism/files/qa-layouts/. out/layouts/ || echo "Screen captures unavailable on this image"
 exit "$failed"

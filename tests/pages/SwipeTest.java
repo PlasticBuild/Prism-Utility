@@ -59,9 +59,11 @@ public final class SwipeTest extends Instrumentation {
                 report.append(wide?"Rail":"Bottom navigation").append(" and Home grid at ").append(config.screenWidthDp)
                       .append("dp with ").append(columns).append(" occupied cells in first row.\n");
             });
+            LayoutShot.save(this,main,"home");
             // Exercise a gesture starting on a clickable tile, not just blank space.
             swipe(false,0);
             swipe(true,1);
+            LayoutShot.save(this,main,"video");
             swipe(true,2);
             swipe(true,3);
             swipe(true,4);

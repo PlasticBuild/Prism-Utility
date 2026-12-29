@@ -277,7 +277,8 @@ public class Main extends Activity {
     LinearLayout row(String title,String value,Runnable cb){
         LinearLayout r=box(true);r.setBackground(round(panel,15));pad(r,15,13);r.setMinimumHeight(dp(54));
         TextView t=text(title,15,ink,false);r.addView(t,weight());gap(r,5);
-        TextView val=text(value,14,accent,true);val.setMaxWidth(dp(Math.min(310,wide*42/100)));val.setMaxLines(2);val.setEllipsize(TextUtils.TruncateAt.END);val.setGravity(Gravity.END);
+        int paneWidth=twoPane?Math.round(contentWidth()/(page==3?2.38f:2f)):Math.min(840,wide);
+        TextView val=text(value,14,accent,true);val.setMaxWidth(dp(Math.min(310,paneWidth*42/100)));val.setMaxLines(2);val.setEllipsize(TextUtils.TruncateAt.END);val.setGravity(Gravity.END);
         r.addView(val);gap(r,6);r.addView(new Glyph(this,14,muted),dp(14),dp(14));body.addView(r,F,W);gap(body,4);tap(r,cb);return r;
     }
     String val(String k,String def){return opts.getOrDefault(k,def);}
@@ -682,8 +683,11 @@ public class Main extends Activity {
                 if(!sawPreview){sawPreview=true;ui.post(()->{if(!isDestroyed()&&page==4&&hasWindowFocus())play(uri);});}
                 hint("Preview uses a short compatible encode. Final quality, codec and file size can differ.");
             }else if(successes>0)body.addView(button("View files",true,this::exports),F,W);
-            gap(body,9);if(!sources.isEmpty())body.addView(button("Back to settings",false,()->go(3)),F,W);
-            gap(body,9);body.addView(button("Done",false,()->{studio.clear();sources.clear();media.clear();thumbs.clear();home();}),F,W);
+            gap(body,9);if(!sources.isEmpty())body.addView(button(editing()?"Back to editor":"Back to settings",false,()->go(3)),F,W);
+            gap(body,9);body.addView(button("Done",false,()->{
+                if(!studio.active()){sources.clear();media.clear();thumbs.clear();}
+                home();
+            }),F,W);
         }
     }
 }
