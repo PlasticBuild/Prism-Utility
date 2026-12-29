@@ -12,6 +12,7 @@ from format_overlays import FORMAT_PATCHES
 from wp_overlay import WP_PATCHES
 from pub_overlay import PUB_PATCHES
 from visio_overlay import VISIO_PATCHES
+from tiff_overlay import TIFF_PATCHES
 
 
 def form_creator(source):
@@ -68,6 +69,7 @@ PATCHES = {
     **WP_PATCHES,
     **PUB_PATCHES,
     **VISIO_PATCHES,
+    **TIFF_PATCHES,
     "pdfjs-annotation-viewer/web/pdfjs-annotation-extension/pdfjs-annotation-extension.js": (
         "35ade15d4d52e810d5fac733652b14b34dab6ba457b8d98073b64d176034c635", annotation_date
     ),

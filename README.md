@@ -22,6 +22,7 @@ The Android host supplies missing JavaScript APIs for PDF.js and connects Markdo
 - Legacy Publisher files with supported text frames can be converted locally. Fonts and line wrapping can differ. Other Publisher layouts and older binary Visio files require the full office engine. Use VSDX for Visio on Android.
 - The VSDX importer renders vector shapes and text. Check complex geometry, effects and fonts against the original drawing.
 - When WebView lacks shared memory, Office imports switch to text mode. DOCX, XLSX, PPTX, ODT, ODS, ODP, ODG and RTF can lose formatting, graphics and complex objects. Older DOC, XLS and PPT need the full office engine.
+- On WebViews without shared memory, TIFF export supports uncompressed images and Deflate where available. For larger documents, reduce the DPI or split the input. This mode allows 12 megapixels per page and up to 250 pages, with a strip data budget of 96 MiB for a TIFF or 48 MiB for a ZIP.
 - Check for blank pages after EPUB or FB2 conversion. A Pages file may use its embedded PDF preview. Check the full page count.
 - Timestamp PDF requires an online authority and is unavailable in the offline workspace. Validate PDF/A conformance separately before archival use.
 
