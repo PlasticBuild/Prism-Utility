@@ -2,17 +2,17 @@
 
 An Android toolbox with offline conversion tools for phones and foldables. Prism combines a video and audio editor with the PDF workspace and local utilities from [Ripple AI](https://github.com/PlasticBuild/Ripple-AI).
 
-**0.2.0 • ARM64 test build • Android 12L or newer**
+**0.2.1 • ARM64 test build • Android 12L or newer**
 
 ### What you can do
 
 - **Video** — convert, trim, remove intervals, split into parts, join clips, adjust speed, reverse video or audio, compress to a target size, and add intro or outro clips.
 - **Audio** — extract audio from video, convert, cut, and join. Edit tags, adjust volume, change sampling and channel settings, or select another track.
 - **Editing** — use the visual crop and trim controls, rotate or flip, attach audio and text subtitles, save presets, and render a short preview.
-- **PDF** — open the local Ripple Build 84 document workspace. The APK includes its offline assets, fonts, and English and Turkish OCR data.
-- **Pine Tools** — search 112 utilities for text, numbers, colors, dates, files and images. This is the Ripple collection, independent of the PineTools website.
+- **PDF Editing** — open 125 individual PDF editing, conversion, and workflow tools directly from Home. The APK includes its offline assets, fonts, and English and Turkish OCR data.
+- **Pine Tools** — open 112 individual utilities for text, numbers, colors, dates, files and images directly from Home. This is the Ripple collection, independent of the PineTools website.
 
-Select a tile, choose one or more files, then tap **Preview** or **Export**. For joins, hold a filename and drag to reorder. Tap **Advanced controls** for track selection, video filters and tags. Files go to **Downloads/Prism** by default. The Files tab can open, share, rename or remove exports.
+All 248 tool destinations are on one scrolling Home page, with a single search field. Each tile opens its editor directly. For media, choose one or more files, then tap **Preview** or **Export**. For joins, hold a filename and drag to reorder. Tap **Advanced controls** for track selection, video filters and tags. Files go to **Downloads/Prism** by default. The Files tab can open, share, rename or remove exports.
 
 ### How it works
 
@@ -38,7 +38,7 @@ rustup target add --toolchain 1.90.0 aarch64-linux-android
 RUSTUP_TOOLCHAIN=1.90.0 bash assemble.sh
 ```
 
-The signed APK is written to `out/arm64-v8a/Prism-Utility-0.2.0.apk`. The script creates a local test identity in the ignored `.cache` folder. Keep that identity for your own upgrades. To use your own keystore, set `KEYSTORE` and `PASSFILE` to absolute paths before building. Never commit those files.
+The signed APK is written to `out/arm64-v8a/Prism-Utility-0.2.1.apk`. The script creates a local test identity in the ignored `.cache` folder. Keep that identity for your own upgrades. To use your own keystore, set `KEYSTORE` and `PASSFILE` to absolute paths before building. Never commit those files.
 
 ### Tests
 

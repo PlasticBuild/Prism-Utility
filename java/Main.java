@@ -40,6 +40,8 @@ public class Main extends Activity {
     ScrollView scroll;
     Handler ui=new Handler(Looper.getMainLooper());
     int generation;
+    int homePosition,homeTop;
+    String homeQuery="";
     boolean sawPreview;
     int dp(int n){return Math.round(getResources().getDisplayMetrics().density*n);}
     static String time(double s){int t=(int)s;return String.format(Locale.US,"%d:%02d",t/60,t%60);}
@@ -76,17 +78,17 @@ public class Main extends Activity {
         ink=light?0xff222130:0xfff4f3f8;muted=light?0xff625e71:0xffb7b6c2;
         accent=light?0xff5941bc:0xffc2b5ff;
         int bars=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-        getWindow().getInsetsController().setSystemBarsAppearance(light?bars:0,bars);
+        if(getWindow().getInsetsController()!=null)getWindow().getInsetsController().setSystemBarsAppearance(light?bars:0,bars);
     }
     @Override public void onCreate(Bundle b){
         super.onCreate(b);updates=new Updates(this);prefs=getSharedPreferences("settings",0);getWindow().setDecorFitsSystemWindows(false);
-        if(b!=null){tool=b.getString("tool","convert");page=b.getInt("page");pickKey=b.getString("key","");sources.addAll(b.getStringArrayList("sources"));parse(b.getString("opts","{}"));expanded=b.getBoolean("expanded");section=b.getString("section","");}
+        if(b!=null){homePosition=b.getInt("homePosition");homeTop=b.getInt("homeTop");homeQuery=b.getString("homeQuery","");tool=b.getString("tool","convert");page=b.getInt("page");pickKey=b.getString("key","");sources.addAll(b.getStringArrayList("sources"));parse(b.getString("opts","{}"));expanded=b.getBoolean("expanded");section=b.getString("section","");}
         else if(running)page=4;
         draw(false);if(b==null)incoming(getIntent());
     }
     void parse(String json){try{JSONObject j=new JSONObject(json);for(Iterator<String> it=j.keys();it.hasNext();){String k=it.next();opts.put(k,j.getString(k));}}catch(Exception ignored){}}
     @Override protected void onSaveInstanceState(Bundle b){
-        super.onSaveInstanceState(b);b.putInt("page",page);b.putString("tool",tool);b.putString("key",pickKey);b.putStringArrayList("sources",sources);b.putString("opts",new JSONObject(opts).toString());b.putBoolean("expanded",expanded);b.putString("section",section);
+        super.onSaveInstanceState(b);b.putInt("homePosition",homePosition);b.putInt("homeTop",homeTop);b.putString("homeQuery",homeQuery);b.putInt("page",page);b.putString("tool",tool);b.putString("key",pickKey);b.putStringArrayList("sources",sources);b.putString("opts",new JSONObject(opts).toString());b.putBoolean("expanded",expanded);b.putString("section",section);
     }
     @Override public void onConfigurationChanged(Configuration c){super.onConfigurationChanged(c);draw(true);}
     @Override protected void onResume(){super.onResume();updates.onResume();}
@@ -121,26 +123,16 @@ public class Main extends Activity {
         if(page>1){head.addView(ico(15,"Back",this::onBackPressed),dp(42),dp(42));gap(head,12);}
         String title=new String[]{"Prism Utility","Files","Settings",label(tool),"Export"}[page];
         TextView h=text(title,page<=1?30:21,ink,true);h.setLetterSpacing(-.03f);head.addView(h,weight());
-        if(page==0){
-            head.addView(ico(23,"Tool directory",()->{
-                String[] all=Arrays.copyOf(labels,13);all[11]="PDF Tools";all[12]="Pine Tools";
-                choose("All tools",all,k->{
-                    if(k==11)startActivity(new Intent(this,PdfActivity.class));
-                    else if(k==12)Pine.open(this);
-                    else{reset(tools[k]);go(3);pick("sources");}
-                });
-            }),dp(44),dp(44));
-            gap(head,8);
-        }
         if(page<2)head.addView(ico(13,"Settings",()->go(2)),dp(44),dp(44));
         if(page==3)head.addView(ico(12,"Presets",this::presets),dp(42),dp(42));
         root.addView(head,F,W);
         if(page!=4&&running){TextView t=button("Export in progress   ·   Open queue",false,()->go(4));root.addView(t,F,W);}
-        if(page==1){scroll=null;flex(root,LibraryView.create(this));}
+        if(page==0){scroll=null;flex(root,new Dashboard(this));}
+        else if(page==1){scroll=null;flex(root,LibraryView.create(this));}
         else{
             scroll=new ScrollView(this);scroll.setClipToPadding(false);scroll.setFillViewport(false);
             body=box(false);body.setPadding(dp(pad),dp(2),dp(pad),dp(26));scroll.addView(body,F,W);flex(root,scroll);
-            if(page==0)dashboard();if(page==2)settings();if(page==3)editor();if(page==4)progress(revision);
+            if(page==2)settings();if(page==3)editor();if(page==4)progress(revision);
             if(y>0)scroll.post(()->{if(generation==revision)scroll.scrollTo(0,y);});
         }
         if(page<2){
@@ -156,31 +148,6 @@ public class Main extends Activity {
     }
     void title(String name){gap(body,13);TextView t=text(name,21,ink,true);t.setLetterSpacing(-.02f);body.addView(t);gap(body,10);}
     void hint(String name){TextView t=text(name,13,muted,false);t.setLineSpacing(dp(3),1);pad(t,3,6);body.addView(t,F,W);}
-    void dashboard(){
-        if(!sources.isEmpty()&&!running){body.addView(button("Resume  ·  "+label(tool),false,()->go(3)),F,W);}
-        grid("Video Tools",0,7);grid("Audio Tools",7,11);
-        title("More Tools");
-        row("PDF Tools","Ripple workspace",()->startActivity(new Intent(this,PdfActivity.class)));
-        row("Pine Tools","112 utilities",()->Pine.open(this));
-    }
-    void grid(String name,int start,int end){
-        title(name);int cols=wide<315?2:wide<530?3:wide<740?4:wide<990?5:7;
-        if(start==7&&cols>4)cols=4;
-        for(int i=start;i<end;i+=cols){
-            if(i>start)gap(body,9);
-            LinearLayout row=box(true);body.addView(row,F,W);
-            for(int j=0;j<cols;j++){
-                if(j>0)gap(row,9);
-                final int idx=i+j;if(idx>=end){row.addView(new Space(this),weight());continue;}
-                LinearLayout tile=box(false);tile.setBackground(round(panel,21));pad(tile,wide>=400?12:9,10);
-                LinearLayout top=box(true);FrameLayout icon=new FrameLayout(this);
-                icon.setBackground(round(colors[idx],13));icon.addView(new Glyph(this,idx,Color.WHITE),new FrameLayout.LayoutParams(dp(23),dp(23),Gravity.CENTER));
-                top.addView(icon,dp(39),dp(39));top.addView(new Space(this),weight());top.addView(new Glyph(this,14,muted),dp(15),dp(15));tile.addView(top,F,W);
-                gap(tile,9);TextView t=text(labels[idx],wide<370?13:14,ink,false);t.setGravity(Gravity.BOTTOM);t.setMinLines(2);t.setMaxLines(3);t.setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE);tile.addView(t,F,W);
-                tile.setElevation(dp(2));tap(tile,()->{reset(tools[idx]);go(3);pick("sources");});row.addView(tile,weight());
-            }
-        }
-    }
     void reset(String t){tool=t;sources.clear();opts.clear();media.clear();thumbs.clear();failed.clear();defaults();section="";expanded=prefs.getBoolean("advanced",false);}
     void defaults(){opts.clear();opts.put("format",audio(tool)?"mp3":"mp4");opts.put("mode",prefs.getString("mode","0"));if(tool.equals("speed"))opts.put("speed","0.5");}
     void pick(String key){
@@ -272,8 +239,9 @@ public class Main extends Activity {
         row("Check for updates","GitHub",updates::check);
         hint("Checks GitHub for new stable releases when opened, at most once per day. Installation is optional.");
         title("Prism Utility");
-        hint("0.2.0  ·  PlasticBuild\nAll conversion and document processing runs locally. Internet access is for release checks and downloads.");
-        row("Open source","Credits",()->info("Credits","Prism Utility • PlasticBuild\nRust planner and Android MediaCodec\nFFmpegKit Maintained 8.1.9 full GPL\nRipple AI Build 84 • document workspace and local utilities\nBentoPDF and VERT • see the credits in PDF Tools\nGson and ZXing • Apache 2.0\nKotlin standard library • Apache 2.0"));
+        hint("0.2.1  ·  PlasticBuild\nAll conversion and document processing runs locally. Internet access is for release checks and downloads.");
+        row("Open source","Credits",()->info("Credits","Prism Utility • PlasticBuild\nRust planner and Android MediaCodec\nFFmpegKit Maintained 8.1.9 full GPL\nRipple AI Build 84 • document workspace and local utilities\nBentoPDF and VERT • see the PDF component credits\nGson and ZXing • Apache 2.0\nKotlin standard library • Apache 2.0"));
+        row("PDF component credits","Licenses",()->startActivity(new Intent(this,PdfActivity.class).putExtra("path","ripple-credits.html")));
         row("Source code","GitHub",()->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/PlasticBuild/Prism-Utility")));}catch(Exception e){toast("github.com/PlasticBuild/Prism-Utility");}});
     }
     void presets(){

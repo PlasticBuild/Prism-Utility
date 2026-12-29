@@ -5,7 +5,6 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.*
 import android.content.res.ColorStateList
-import android.content.res.Configuration
 import android.graphics.*
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
@@ -40,9 +39,6 @@ class PineActivity : Activity() {
     private var job: Future<*>?=null
     private var generation=0
     private var selected:Utility?=null
-    private var query=""
-    private var group="All"
-    private var lastY=0
     private val uris=mutableListOf<Uri>()
     private val readFields=mutableMapOf<String,()->String>()
     private val edits=mutableMapOf<String,EditText>()
@@ -88,7 +84,6 @@ class PineActivity : Activity() {
         super.onCreate(saved)
         window.setDecorFitsSystemWindows(false)
         val light=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-        window.insetsController?.setSystemBarsAppearance(if(Color.luminance(bg)>.5f)light else 0,light)
         root=col().apply{
             setBackgroundColor(bg)
             setOnApplyWindowInsetsListener { v,i->
@@ -96,22 +91,31 @@ class PineActivity : Activity() {
                 v.setPadding(safe.left,safe.top,safe.right,safe.bottom);i
             }
         }
-        setContentView(root); home()
-        saved?.getInt("screen",-1)?.let { PineCatalog.tools.getOrNull(it)?.let(::editor) }
+        setContentView(root)
+        // Android's PhoneWindow can have no DecorView during onCreate.
+        // Query the attached root, never the window before installing content.
+        root.post {
+            root.windowInsetsController?.setSystemBarsAppearance(if(Color.luminance(bg)>.5f)light else 0,light)
+        }
+        try {
+            val position=saved?.getInt("screen",-1)?.takeIf{it>=0} ?: intent.getIntExtra("pine_index",-1)
+            val tool=PineCatalog.tools.getOrNull(position)
+            if(tool==null){notice("Choose a Pine tool from Home.");finish();return}
+            editor(tool)
+        } catch(e:RuntimeException) {
+            android.util.Log.e("Prism","Pine editor could not open",e)
+            notice("This tool could not open. Other tools are still available.");finish()
+        } catch(e:LinkageError) {
+            android.util.Log.e("Prism","Pine runtime could not load",e)
+            notice("This tool could not open. Other tools are still available.");finish()
+        }
     }
     override fun onSaveInstanceState(state:Bundle) {
         super.onSaveInstanceState(state)
         selected?.let{state.putInt("screen",PineCatalog.tools.indexOf(it))}
     }
-    override fun onConfigurationChanged(c:Configuration){
-        super.onConfigurationChanged(c)
-        if(selected==null){lastY=scroll.scrollY;home()}
-    }
     override fun onBackPressed() {
-        if(selected==null) finish() else {
-            hideKeys();generation++;job?.cancel(true);job=null
-            clearOutputs();uris.clear();readFields.clear();edits.clear();home()
-        }
+        hideKeys();finish()
     }
     override fun onDestroy(){
         generation++;job?.cancel(true);worker.shutdownNow();clearOutputs();super.onDestroy()
@@ -129,72 +133,6 @@ class PineActivity : Activity() {
         body=col().apply{pad(16,10)}
         scroll=ScrollView(this).apply{addView(body,-1,-2)}
         root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
-    }
-    private val groupLabels=listOf("Image editing","Image effects","Image analysis","Generators","Files","Text","Lists","Code & data","Numbers & dates","Colors","Random")
-    private val tones=intArrayOf(0xff007e79.toInt(),0xff7442c6.toInt(),0xff3362bf.toInt(),0xffac286a.toInt(),0xffad6400.toInt(),0xff2f60be.toInt(),0xff267b51.toInt(),0xff2d748a.toInt(),0xff7656ac.toInt(),0xffad296b.toInt(),0xff3e6eae.toInt())
-    private fun home() {
-        selected=null;header("Pine Tools")
-        val search=box(query,"Search "+PineCatalog.tools.size+" tools")
-        root.addView(search,LinearLayout.LayoutParams(-1,-2).apply{setMargins(dp(16),0,dp(16),dp(10))})
-        val tabs=row().apply{pad(16,0)}
-        val strip=HorizontalScrollView(this).apply{isHorizontalScrollBarEnabled=false;addView(tabs)}
-        root.addView(strip,-1,-2)
-        scroller()
-        val types=listOf("All")+groupLabels
-        fun updateTabs(){
-            for(i in types.indices) {
-                val chip=tabs.getChildAt(i*2) as TextView
-                chip.background=round(if(group==types[i])accent else panel,22)
-                chip.setTextColor(if(group==types[i])onAccent else muted)
-                chip.isSelected=group==types[i]
-            }
-        }
-        fun draw(){
-            body.removeAllViews()
-            val list=PineCatalog.tools.filter {
-                (group=="All" || it.group==group) &&
-                    (it.label+" "+it.op.name.replace('_',' ')+" "+it.group).contains(query.trim(),true)
-            }
-            if(list.isEmpty()) body.addView(label("No matching tools. Try another category.",15,muted).apply {pad(4,18)})
-            val columns=((windowManager.currentWindowMetrics.bounds.width()-dp(24))/dp(168)).coerceIn(1,5)
-            for((ix,g) in groupLabels.withIndex()){
-                val items=list.filter{it.group==g}
-                if(items.isEmpty())continue
-                body.addView(label(g,20,ink,true).apply{pad(4,14)})
-                for(chunk in items.chunked(columns)) {
-                    val line=row()
-                    for(i in 0 until columns) {
-                        if(i>0)line.gap(9)
-                        val tool=chunk.getOrNull(i)
-                        if(tool==null){line.grow(Space(this));continue}
-                        val tile=row().apply{
-                            background=round(panel);pad(12,15);minimumHeight=dp(70)
-                            addView(View(this@PineActivity).apply{background=round(tones[ix],4)},dp(5),dp(24))
-                            gap(10);grow(label(tool.label,15,ink,true))
-                            tap{lastY=scroll.scrollY;hideKeys();editor(tool)}
-                        }
-                        line.grow(tile)
-                    }
-                    body.addView(line);body.gap(9)
-                }
-            }
-            body.gap(22)
-        }
-        for(type in types){
-            tabs.addView(button(type){group=type;updateTabs();draw();scroll.scrollTo(0,0)}.apply{textSize=14f;minHeight=dp(40);pad(14,10)})
-            tabs.gap(7)
-        }
-        updateTabs();draw()
-        search.addTextChangedListener(object:TextWatcher {
-            override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
-            override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){}
-            override fun afterTextChanged(s:Editable?) {query=s.toString();draw();scroll.scrollTo(0,0)}
-        })
-        scroll.post{
-            scroll.scrollTo(0,lastY)
-            val ix=types.indexOf(group)
-            if (ix>0)strip.scrollTo(tabs.getChildAt(ix*2).left-dp(24),0)
-        }
     }
     private fun editor(tool:Utility){
         selected=tool;readFields.clear();edits.clear();reduce=null

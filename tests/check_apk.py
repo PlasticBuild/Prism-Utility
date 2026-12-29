@@ -1,6 +1,8 @@
 """Validate the APK contents against Ripple's signed upstream asset manifest."""
 import hashlib
 import json
+import re
+from pathlib import Path
 import struct
 import sys
 import zipfile
@@ -14,6 +16,13 @@ with zipfile.ZipFile(sys.argv[1]) as apk, zipfile.ZipFile(sys.argv[2]) as ripple
         data = apk.read("assets/" + item["path"])
         assert len(data) == item["bytes"]
         assert hashlib.sha256(data).hexdigest() == item["sha256"], item["path"]
+    # The native dashboard must cover every standalone PDF destination.
+    source = Path(__file__).resolve().parents[1] / "java" / "PdfCatalog.java"
+    paths = re.findall(r'"([a-z0-9-]+[.]html)"', source.read_text())
+    assert len(paths) == len(set(paths)) == 125
+    standalone = {n.removeprefix("assets/offline-pdf/") for n in entries
+                  if re.fullmatch(r"assets/offline-pdf/[a-z0-9-]+[.]html", n)}
+    assert set(paths) == standalone - {"index.html", "ripple-assistant-pdf.html", "ripple-credits.html", "licensing.html"}
     aliases = json.loads(apk.read("assets/offline-pdf/ripple-shared-assets.json"))["aliases"]
     for item in aliases:
         data = apk.read("assets/offline-pdf/" + item["canonicalSource"])
@@ -34,6 +43,6 @@ with zipfile.ZipFile(sys.argv[1]) as apk, zipfile.ZipFile(sys.argv[2]) as ripple
     dex = apk.read("classes.dex")
     for dependency in ("com/arthenica/smartexception/PackageLoader","com/arthenica/ffmpegkit/FFmpegKit","com/google/zxing/BarcodeFormat","com/google/gson/Gson","kotlin/jvm/internal/Intrinsics"):
         assert ("L"+dependency+";").encode() in dex, dependency
-    for component in ("Main","ExportService","PdfActivity","PineActivity","Planner","Hardware","Timeline","Commands","Media","LibraryView"):
+    for component in ("Main","ExportService","PdfActivity","PineActivity","Dashboard","PdfCatalog","Planner","Hardware","Timeline","Commands","Media","LibraryView"):
         assert ("Lcom/plasticbuild/prism/" + component + ";").encode() in dex
     print(len(docs),"document assets,",len(aliases),"shared aliases,",len(native),"ARM64 libraries and both OCR models validated.")

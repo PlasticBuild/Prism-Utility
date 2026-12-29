@@ -67,15 +67,14 @@ public final class PdfActivity extends Activity {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.addView(button("‹","Back",this::back),dp(54),-1);
         title=new TextView(this);
-        title.setText("PDF tools");
+        title.setText("PDF Editing");
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setTextColor(Color.WHITE);
         title.setTextSize(17);
         bar.addView(title,new LinearLayout.LayoutParams(0,-2,1));
-        bar.addView(button("Tools","All PDF tools",()->web.loadUrl(ROOT+"index.html")),dp(62),-1);
-        bar.addView(button("Close","Close workspace",this::finish),dp(64),-1);
+        bar.addView(button("Home","Return to all tools",this::finish),dp(70),-1);
         root.addView(bar,-1,dp(52));
         loading=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
         root.addView(loading,-1,dp(3));
@@ -136,7 +135,11 @@ public final class PdfActivity extends Activity {
                 return serve(r.getUrl(),"HEAD".equals(r.getMethod()));
             }
             @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest req){
-                if(local(req.getUrl()))return false;
+                if(local(req.getUrl())){
+                    String route=req.getUrl().getPath();
+                    if(req.isForMainFrame()&&(route==null||route.equals("/")||route.equals("/index.html"))){finish();return true;}
+                    return false;
+                }
                 String scheme=req.getUrl().getScheme();
                 if(!req.isForMainFrame()&&("blob".equals(scheme)||"data".equals(scheme)))return false;
                 if(req.isForMainFrame())tell("External links are disabled in the offline PDF tools.");
@@ -160,8 +163,7 @@ public final class PdfActivity extends Activity {
         web.setWebChromeClient(new WebChromeClient(){
             @Override public void onProgressChanged(WebView v,int p){loading.setProgress(p);}
             @Override public void onReceivedTitle(WebView v,String text){
-                String label=text==null?"":text.replaceAll("(?i)\\s*[-|·–—]*\\s*Ripple\\s*$","").trim();
-                title.setText(label.isEmpty()?"PDF tools":label);
+                title.setText("PDF Editing");
             }
             @Override public boolean onShowFileChooser(WebView v,ValueCallback<Uri[]> callback,FileChooserParams params){
                 if(picker!=null)picker.onReceiveValue(null);
@@ -280,7 +282,8 @@ public final class PdfActivity extends Activity {
                 else if(physical.endsWith(".ripple-gzip"))input=new GZIPInputStream(input,65536);
                 else if(type.equals("text/html")){
                     String html=read(input);
-                    String script="<script>"+BRIDGE.replace("__TOKEN__",nonce)+"</script>";
+                    String script="<style>nav[data-simple-nav=true]{display:none!important}</style><script>"+BRIDGE.replace("__TOKEN__",nonce)+"</script>";
+                    html=html.replace("<title>Ripple</title>","<title>PDF Editing</title>");
                     int offset=html.toLowerCase(Locale.ROOT).indexOf("<head");
                     if(offset>=0)offset=html.indexOf('>',offset)+1;
                     if(offset<=0)offset=0;
