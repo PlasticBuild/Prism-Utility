@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.plasticbuild.prism" android:versionCode="6" android:versionName="0.3.1">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.plasticbuild.prism" android:versionCode="7" android:versionName="0.3.2">
     <uses-sdk android:minSdkVersion="32" android:targetSdkVersion="36"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING"/>
@@ -14,6 +14,7 @@
             <intent-filter><action android:name="android.intent.action.SEND"/><action android:name="android.intent.action.SEND_MULTIPLE"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="video/*"/><data android:mimeType="audio/*"/></intent-filter>
             <intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><data android:scheme="content"/><data android:mimeType="video/*"/><data android:mimeType="audio/*"/></intent-filter>
         </activity>
+        <activity android:name=".PhotoActivity" android:exported="false" android:configChanges="orientation|screenLayout|screenSize|smallestScreenSize|keyboardHidden|uiMode|density" android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".PdfActivity" android:exported="false" android:configChanges="orientation|screenLayout|screenSize|smallestScreenSize|keyboardHidden|uiMode|density" android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".PineActivity" android:exported="false" android:configChanges="orientation|screenLayout|screenSize|smallestScreenSize|keyboardHidden|uiMode|density" android:windowSoftInputMode="adjustResize"/>
         <provider android:name=".SharedFiles" android:authorities="com.plasticbuild.prism.shared" android:exported="false" android:grantUriPermissions="true"/>

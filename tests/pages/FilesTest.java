@@ -84,6 +84,8 @@ public final class FilesTest extends Instrumentation {
                         ui(()->dialog().dismiss());
                         report.append("Verified Exports and PDF tools on a saved file.\n");
                     }
+                    case "editors" -> {mediaEditor(true,report);mediaEditor(false,report);}
+                    case "photos" -> report.append(PhotoCheck.run(this,main));
                     case "pine" -> report.append(PineEntryCheck.run(this,main));
                     default -> throw new AssertionError(mode);
                 }
@@ -256,8 +258,67 @@ public final class FilesTest extends Instrumentation {
                 throw new AssertionError("Wrong tool choices "+available);
         });
     }
+    // Exercise actual Android foreground exports, including our bundled filters and codecs.
+    @SuppressWarnings("unchecked")
+    private static void mediaEditor(boolean video,StringBuilder report)throws Exception{
+        String title=video?"Video Editor":"Audio Editor";
+        tapFile(video?"prism-sample.mp4":"prism-sample.wav");
+        pick(title);
+        expect(title+" timeline",()->(Integer)field(main,"page")==3
+            &&!((Map<?,?>)field(main,"media")).isEmpty()
+            &&find(root(),v->v instanceof TextView t&&"Trim timeline".contentEquals(t.getText()))!=null);
+        var history=main.getSharedPreferences("prism_exports",0);
+        var before=new HashSet<>(history.getAll().keySet());
+        var service=Class.forName(APP+".ExportService");
+        var error=service.getDeclaredField("error");error.setAccessible(true);
+        var busy=service.getDeclaredField("running");busy.setAccessible(true);
+        ui(()->{
+            Map<String,String> opts=(Map<String,String>)field(main,"opts");
+            opts.put("ranges","0-0.4,0.6-1");opts.put("volume","85");
+            opts.put("aFadeIn","0.15");opts.put("aFadeOut","0.2");
+            if(video){
+                opts.put("look","mono");opts.put("brightness","0.03");opts.put("speed","1.25");
+                opts.put("vFadeIn","0.1");opts.put("vFadeOut","0.15");
+                opts.put("caption","Prism");opts.put("captionStart","0.1");opts.put("captionEnd","0.5");
+            }else{
+                opts.put("bass","3");opts.put("mids","-2");opts.put("treble","1");
+                opts.put("normalize","true");opts.put("limiter","true");
+            }
+            View b=find(root(),v->v instanceof TextView t&&"Export".contentEquals(t.getText())&&v.isClickable());
+            if(b==null||!b.performClick())throw new AssertionError("Missing Export");
+        });
+        expect("active export",()->(Integer)field(main,"page")==4);
+        long end=SystemClock.elapsedRealtime()+60000;
+        while(busy.getBoolean(null)&&SystemClock.elapsedRealtime()<end)SystemClock.sleep(100);
+        if(busy.getBoolean(null)||!"".equals(error.get(null)))throw new AssertionError(title+" export failed "+error.get(null));
+        var after=new HashSet<>(history.getAll().keySet());after.removeAll(before);
+        if(after.size()!=1)throw new AssertionError(title+" did not create one file");
+        var file=new JSONObject(history.getString(after.iterator().next(),""));
+        var output=android.net.Uri.parse(file.getString("uri"));
+        try(var md=new android.media.MediaMetadataRetriever()){
+            md.setDataSource(main,output);
+            long duration=Long.parseLong(md.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION));
+            if(duration<350||duration>=1000)throw new AssertionError("Unexpected edit length "+duration);
+            if(!"yes".equals(md.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO)))
+                throw new AssertionError("No audio");
+            if(video){
+                var frame=md.getFrameAtTime(260000,android.media.MediaMetadataRetriever.OPTION_CLOSEST);
+                if(frame==null)throw new AssertionError("No video");
+                int max=0;
+                for(int x=2;x<frame.getWidth();x+=10){
+                    int pixel=frame.getPixel(x,frame.getHeight()/3);
+                    max=Math.max(max,Math.abs(android.graphics.Color.red(pixel)-android.graphics.Color.blue(pixel)));
+                }
+                frame.recycle();if(max>15)throw new AssertionError("Monochrome look missing "+max);
+            }
+            report.append("PASS: ").append(title).append(" saved and reopened ").append(duration).append(" ms with audio.\n");
+        }
+        ui(main::onBackPressed);expect("back to editor",()->(Integer)field(main,"page")==3);
+        ui(main::onBackPressed);expect("back to Files",()->(Integer)field(main,"page")==1);
+    }
     static Activity pick(String title){
-        String target=title.equals("Convert to AV1")?null:title.endsWith(" PDF")?"PdfActivity":"PineActivity";
+        String target=title.matches("Convert to AV1|Video Editor|Audio Editor")?null:
+                title.contains("Photo")?"PhotoActivity":title.endsWith(" PDF")||title.equals("PDF Editor")?"PdfActivity":"PineActivity";
         ActivityMonitor monitor=target==null?null:inst.addMonitor(APP+"."+target,null,false);
         try{
             expect("choices for "+title,()->choices()!=null);

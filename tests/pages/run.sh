@@ -8,6 +8,7 @@ adb shell wm density 160
 adb install -r --no-incremental out/x86_64/Prism-Utility-*.apk
 adb install -r -t out/page-tests/PagesTest.apk
 adb shell appops set --uid com.plasticbuild.prism MANAGE_EXTERNAL_STORAGE allow
+adb shell pm grant com.plasticbuild.prism android.permission.POST_NOTIFICATIONS
 mkdir -p out/samples
 (cd out/samples && python3 - <<'PY'
 import pymupdf, imageio_ffmpeg, subprocess
@@ -29,9 +30,20 @@ adb shell mkdir -p /sdcard/Download
 adb push out/samples/* /sdcard/Download/
 failed=0
 adb shell am instrument -w com.plasticbuild.prism.pages/.PagesTest | tee out/pages.log || failed=1
-grep -q 'PASS: all five' out/pages.log || failed=1
-for mode in files av1 pine pdf wide spacing-wide spacing-phone spacing-compact spacing-no-access appearance help pdf-theme;do
-    if [[ "$mode" == wide ]];then adb shell wm size 1200x900; sleep 2;fi
+grep -q 'PASS: all six' out/pages.log || failed=1
+check_swipe_navigation(){
+    local log="out/swipe-$1.log"
+    timeout 90 adb shell am instrument -w com.plasticbuild.prism.pages/.SwipeTest | tee "$log" || failed=1
+    grep -q 'PASS: swipe navigation' "$log" || failed=1
+    if [[ "$1" == phone ]];then grep -q 'Files filters retained' "$log" || failed=1;fi
+}
+adb shell wm size 390x844
+sleep 2
+check_swipe_navigation phone
+adb shell wm size 480x800
+sleep 2
+for mode in files av1 pine photos editors pdf wide spacing-wide spacing-phone spacing-compact spacing-no-access appearance help pdf-theme;do
+    if [[ "$mode" == wide ]];then adb shell wm size 1200x900; sleep 2; check_swipe_navigation wide;fi
     case "$mode" in
         spacing-phone) adb shell wm size 411x1050; adb shell settings put system font_scale 1.3; sleep 2;;
         spacing-compact) adb shell wm size 900x440; adb shell settings put system font_scale 1.0; sleep 2;;

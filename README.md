@@ -1,18 +1,21 @@
 # Prism Utility
 
-An Android toolbox with offline conversion tools for phones and foldables. Prism combines a video and audio editor with the PDF workspace and local utilities from [Ripple AI](https://github.com/PlasticBuild/Ripple-AI).
+An Android toolbox with offline conversion tools for phones and foldables. Prism combines video, audio, photo and PDF editors with local utilities from [Ripple AI](https://github.com/PlasticBuild/Ripple-AI).
 
-**0.3.1 • ARM64 test build • Android 12L or newer**
+**0.3.2 • ARM64 test build • Android 12L or newer**
 
 ### What you can do
 
 - **Video** — convert, trim, remove intervals, split into parts, join clips, adjust speed, reverse video or audio, compress to a target size, and add intro or outro clips.
 - **Audio** — extract audio from video, convert, cut, and join. Edit tags, adjust volume, change sampling and channel settings, or select another track.
-- **Editing** — use the visual crop and trim controls, rotate or flip, attach audio and text subtitles, save presets, and render a short preview.
-- **PDF Editing** — open 125 individual PDF editing, conversion, and workflow tools directly from the PDF page. The APK includes its offline assets, fonts, and English and Turkish OCR data.
+- **Video Editor** — trim and arrange ranges, crop or rotate, adjust speed and color, apply looks, add timed text, fade audio and video, and mix in a soundtrack.
+- **Audio Editor** — select ranges on a waveform, change playback speed, adjust three EQ bands, remove noise, compress, normalize, fade and mix a second track. The video and audio editors use a primary source and one additional audio track per export. Selecting several primary sources creates separate outputs.
+- **Photos** — edit, combine, convert or compress photos. Crop, flip, adjust exposure and color, apply looks, draw or add text with undo and redo. Arrange two to eight photos side by side, stacked or in a grid with adjustable spacing and background. Additional image tools remain available in Pine.
+- **Photo formats** — export JPEG, PNG, WebP (lossy or lossless), BMP and TIFF. Single PNG and WebP images support transparency. Input support depends on the device decoder. TIFF is export only. Animated images use the first frame. The app saves new still images without copying metadata. Large images may be scaled down to fit memory, with ceilings of 16 MP per single image, 12 MP per collage and 16,383 pixels per side.
+- **PDF Editing** — use the PDF Editor for text overlays, highlights, drawing, signatures, shapes and page organization. Save a new PDF. Use Edit PDF Text for changing existing text. Choose from 126 individual PDF editing, conversion, and workflow tools directly from the PDF page. The APK includes its offline assets, fonts, and English and Turkish OCR data.
 - **Pine Tools** — open 112 individual utilities for text, numbers, colors, dates, files and images directly from the Pine page. This is the Ripple collection, independent of the PineTools website.
 
-Switch between **Video**, **Audio**, **PDF**, **Pine** and **Files** using the bottom bar. Each tool page remembers your position. Search across all 248 tools from any tool page. Each tile opens its editor directly. For media, choose one or more files, then tap **Preview** or **Export**. For joins, hold a filename and drag to reorder. Tap **Advanced controls** for track selection, video filters and tags. Files go to **Downloads/Prism** by default. The Files tab can open, share, rename or remove exports.
+Swipe left or right between **Video**, **Audio**, **Photos**, **PDF**, **Pine** and **Files**, or tap the bottom bar. Each tool page remembers your position. Search across all 255 distinct tools from any tool page. Each tile opens its editor directly. For media, choose one or more files, then tap **Preview** or **Export**. For joins, hold a filename and drag to reorder. Tap **Advanced controls** for track selection, video filters and tags. Files go to **Downloads/Prism** by default. The Files tab can open, share, rename or remove exports.
 
 Long-press any tool card or a compatible tool in Files to view its explanation and a compact input/output illustration. Tap Open tool to continue.
 
@@ -63,7 +66,7 @@ rustup target add --toolchain 1.90.0 aarch64-linux-android
 RUSTUP_TOOLCHAIN=1.90.0 bash assemble.sh
 ```
 
-The signed APK is written to `out/arm64-v8a/Prism-Utility-0.3.1.apk`. The script creates a local test identity in the ignored `.cache` folder. Keep that identity for your own upgrades. To use your own keystore, set `KEYSTORE` and `PASSFILE` to absolute paths before building. Never commit those files.
+The signed APK is written to `out/arm64-v8a/Prism-Utility-0.3.2.apk`. The script creates a local test identity in the ignored `.cache` folder. Keep that identity for your own upgrades. To use your own keystore, set `KEYSTORE` and `PASSFILE` to absolute paths before building. Never commit those files.
 
 ### Tests
 

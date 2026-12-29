@@ -80,7 +80,7 @@ public final class PdfActivity extends Activity {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.addView(button("‹","Back",this::back),dp(54),-1);
         title=new TextView(this);
-        title.setText("PDF Editing");
+        title.setText("prism-editor.html".equals(getIntent().getStringExtra("path"))?"PDF Editor":"PDF Editing");
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
         title.setTypeface(Typeface.DEFAULT_BOLD);
@@ -121,7 +121,9 @@ public final class PdfActivity extends Activity {
         boolean custom=!getSharedPreferences("settings",0).getString("accent","Lavender").equals("Lavender");
         int bright=Appearance.accent(this,false);
         int filled=Appearance.readable(bright,true,Color.WHITE);
-        String css=":root{"+(black?"--color-gray-900:#000;--color-gray-950:#000;--color-gray-800:#151517;":"")
+        String css=":root{--editor-bg:"+Appearance.hex(bg)+";--editor-ink:"+Appearance.hex(ink)
+            +";--editor-accent:"+Appearance.hex(accent)+";--editor-on-accent:"+Appearance.hex(Appearance.onAccent(accent))
+            +";--editor-panel:"+(Appearance.light(this)?"#e9e6f3":black?"#151517":"#2a292f")+";"+(black?"--color-gray-900:#000;--color-gray-950:#000;--color-gray-800:#151517;":"")
             +(custom?"--color-indigo-300:"+Appearance.hex(bright)+";--color-indigo-400:"+Appearance.hex(bright)
             +";--color-indigo-500:"+Appearance.hex(filled)+";--color-indigo-600:"+Appearance.hex(filled)
             +";--color-indigo-700:"+Appearance.hex(Appearance.mix(filled,Color.BLACK,.12f))+";":"")+"}";
@@ -208,7 +210,7 @@ public final class PdfActivity extends Activity {
         web.setWebChromeClient(new WebChromeClient(){
             @Override public void onProgressChanged(WebView v,int p){loading.setProgress(p);}
             @Override public void onReceivedTitle(WebView v,String text){
-                title.setText("PDF Editing");
+                title.setText("prism-editor.html".equals(getIntent().getStringExtra("path"))?"PDF Editor":"PDF Editing");
             }
             @Override public boolean onShowFileChooser(WebView v,ValueCallback<Uri[]> callback,FileChooserParams params){
                 if(picker!=null)picker.onReceiveValue(null);

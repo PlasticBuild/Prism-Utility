@@ -14,10 +14,10 @@ import static android.view.ViewGroup.LayoutParams.*;
 
 /** Each tab has its own scroll position. A search can find a tool on any tab. */
 final class Dashboard extends LinearLayout {
-    static final String[] TITLES={"Video Tools","Audio Tools","PDF Editing","Pine Tools","Files"};
-    private static final String[] LABELS={"Video","Audio","PDF","Pine","Files"};
-    private static final int[] ICONS={6,8,24,23,12};
-    static final int VIDEO=0, AUDIO=1, PDF=2, PINE=3, FILES=4;
+    static final String[] TITLES={"Video Tools","Audio Tools","Photo Tools","PDF Editing","Pine Tools","Files"};
+    private static final String[] LABELS={"Video","Audio","Photos","PDF","Pine","Files"};
+    private static final int[] ICONS={6,8,25,24,23,12};
+    static final int VIDEO=0, AUDIO=1, PHOTOS=2, PDF=3, PINE=4, FILES=5;
     private static final String[] PINE_GROUPS={"Image editing","Image effects","Image analysis","Generators","Files","Text","Lists","Code & data","Numbers & dates","Colors","Random"};
     private final Main a;
     private final int tab;
@@ -32,7 +32,7 @@ final class Dashboard extends LinearLayout {
 
     static View navigation(Main a){
         int current=a.page==1?FILES:a.catalogTab;
-        boolean expanded=a.wide>=680 && a.getResources().getConfiguration().fontScale<=1.25f;
+        boolean expanded=a.wide>=840 && a.getResources().getConfiguration().fontScale<=1.25f;
         LinearLayout nav=a.box(true);
         nav.setBackgroundColor(a.panel);a.pad(nav,expanded?12:4,6);
         for(int i=0;i<LABELS.length;i++){
@@ -45,7 +45,7 @@ final class Dashboard extends LinearLayout {
             FrameLayout icon=new FrameLayout(a);
             icon.addView(new Glyph(a,ICONS[i],tint),new FrameLayout.LayoutParams(a.dp(23),a.dp(23),Gravity.CENTER));
             if(active)(expanded?item:icon).setBackground(a.round(Appearance.mix(a.panel,a.accent,a.light?.13f:.22f),24));
-            item.addView(icon,a.dp(expanded?28:Math.max(32,Math.min(54,(a.wide-8)/5-6))),a.dp(30));
+            item.addView(icon,a.dp(expanded?28:Math.max(32,Math.min(54,(a.wide-8)/LABELS.length-6))),a.dp(30));
             a.gap(item,expanded?7:3);
             TextView caption=a.text(expanded&&(i==PDF||i==PINE)?TITLES[i]:LABELS[i],expanded?14:12,active?a.ink:a.muted,active);
             caption.setGravity(Gravity.CENTER);caption.setSingleLine();caption.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -124,9 +124,19 @@ final class Dashboard extends LinearLayout {
         list.setSelectionFromTop(Math.max(0,row),row<0?0:a.catalogPositions.getInt(key()+"Offset"));
     }
 
+    static ToolHelp.Info editorHelp(boolean video){
+        return video?new ToolHelp.Info("Trim and reframe a clip, adjust color and speed, apply effects and mix sound before export.","Clip","Edited clip",6,1)
+                :new ToolHelp.Info("Cut audio, balance bass and treble, reduce noise, mix a second track and fade in or out.","Recording","Mixed audio",8,10);
+    }
     private void makeSections(){
         for(int section=VIDEO;section<=AUDIO;section++){
             ArrayList<Entry> items=new ArrayList<>();
+            boolean video=section==VIDEO;
+            String editor=video?"vedit":"aedit";
+            items.add(new Entry(Main.label(editor),video?"effects crop color filters trim exposure music":"mix sound equalizer noise trim fades volume",
+                    video?6:8,video?0xff6544bf:0xff007b75,editorHelp(video),()->{
+                a.reset(editor);a.go(3);a.pick("sources");
+            }));
             for(int n=section==VIDEO?0:7;n<(section==VIDEO?7:11);n++){
                 final int i=n;
                 items.add(new Entry(Main.labels[i],Main.tools[i],i,Main.colors[i],ToolHelp.media(i),()->{
@@ -135,6 +145,14 @@ final class Dashboard extends LinearLayout {
             }
             sections.add(new Section(section,"",items));
         }
+        ArrayList<Entry> photo=new ArrayList<>();
+        for(int n=0;n<PhotoActivity.TITLES.length;n++){
+            int index=n;
+            photo.add(new Entry(PhotoActivity.TITLES[n],PhotoActivity.KEYWORDS[n],25,PhotoActivity.COLORS[n],
+                    PhotoActivity.help(n),()->a.startActivity(PhotoActivity.intent(a,index,null))));
+        }
+        sections.add(new Section(PHOTOS,"",photo));
+        int photoOffset=sections.size();
         LinkedHashMap<String,List<Entry>> pdf=new LinkedHashMap<>();
         for(String[] row:PdfCatalog.TOOLS){
             String group=row[0];
@@ -164,13 +182,15 @@ final class Dashboard extends LinearLayout {
                     case "Colors" -> 31;
                     default -> 26;
                 };
-                ArrayList<Entry> entries=new ArrayList<>();
+                ArrayList<Entry> entries=new ArrayList<>(),images=new ArrayList<>();
                 for(int i=0;i<tools.size();i++){
                     Utility u=tools.get(i);if(!group.equals(u.getGroup()))continue;
                     final int index=i;
                     entries.add(new Entry(u.getLabel(),u.getOp().name().replace('_',' '),icon,
                             u.getImage()?0xff147d78:0xff6253af,ToolHelp.pine(u),()->Pine.open(a,index)));
+                    if(u.getImage()&&!u.getOp().name().equals("MERGE"))images.add(entries.get(entries.size()-1));
                 }
+                if(!images.isEmpty())sections.add(photoOffset++,new Section(PHOTOS,group,images));
                 if(!entries.isEmpty()) sections.add(new Section(PINE,group,entries));
             }
         }catch(RuntimeException|LinkageError e){
@@ -193,6 +213,7 @@ final class Dashboard extends LinearLayout {
             searching=!query.isEmpty();
             String[] terms=query.split("\\s+");
             int family=-1;
+            Set<Entry> shown=Collections.newSetFromMap(new IdentityHashMap<>());
             for(Section s:sections){
                 if(!searching&&s.tab!=tab)continue;
                 ArrayList<Entry> matches=new ArrayList<>();
@@ -200,7 +221,7 @@ final class Dashboard extends LinearLayout {
                     if(!searching){matches.add(e);continue;}
                     String key=(TITLES[s.tab]+" "+s.group+" "+e.title+" "+e.keywords).toLowerCase(Locale.ROOT);
                     boolean ok=true;for(String term:terms)if(!key.contains(term)){ok=false;break;}
-                    if(ok)matches.add(e);
+                    if(ok&&shown.add(e))matches.add(e);
                 }
                 if(matches.isEmpty())continue;
                 if(searching&&family!=s.tab){family=s.tab;rows.add(new Line(TITLES[family],true,null));}

@@ -206,7 +206,7 @@ public final class Commands {
         if ("reverse".equals(tool) && !"false".equals(str("reverseVideo"))) vf.add("reverse");
         double fps=decimal("fps",0,0,480);
         if (speed!=1) vf.add("settb=AVTB,setpts=(PTS-STARTPTS)/"+num(speed));
-        if ("speed".equals(tool) && yes("smooth")) {
+        if (in(tool,"speed","vedit") && yes("smooth")) {
             vf.add("minterpolate=fps="+num(fps>0?fps:60)+":mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1");
         } else if (fps>0 || speed!=1) vf.add("fps="+num(fps>0?fps:30));
         return vf;
@@ -222,6 +222,84 @@ public final class Commands {
         }
         if (volume!=100) af.add("volume="+num(volume/100));
         return af;
+    }
+
+    // All filter names, expressions and labels are fixed here. Values from
+    // presets are validated as numbers before becoming part of the graph.
+    private void grade(List<String> vf) {
+        switch (str("look","auto")) {
+            case "mono" -> vf.add("hue=s=0");
+            case "sepia" -> vf.add("colorchannelmixer=.393:.769:.189:0:.349:.686:.168:0:.272:.534:.131");
+            case "warm" -> vf.add("colorbalance=rm=.10:bm=-.08");
+            case "cool" -> vf.add("colorbalance=rm=-.08:bm=.10");
+            case "negative" -> vf.add("negate");
+            case "vivid" -> vf.add("eq=saturation=1.5:contrast=1.12");
+            case "auto" -> {}
+            default -> throw bad("Choose a video look");
+        }
+        double brightness=decimal("brightness",0,-1,1),contrast=decimal("contrast",1,0,3);
+        double saturation=decimal("saturation",1,0,3),gamma=decimal("gamma",1,.1,5);
+        if (brightness!=0 || contrast!=1 || saturation!=1 || gamma!=1)
+            vf.add("eq=brightness="+num(brightness)+":contrast="+num(contrast)+":saturation="+num(saturation)+":gamma="+num(gamma));
+        double hue=decimal("hue",0,-180,180),blur=decimal("blur",0,0,30),sharp=decimal("sharpen",0,0,3);
+        if (hue!=0) vf.add("hue=h="+num(hue));
+        if (blur>0) vf.add("gblur=sigma="+num(blur));
+        if (sharp>0) vf.add("unsharp=5:5:"+num(sharp));
+        if (yes("vignette")) vf.add("vignette");
+    }
+
+    private void fades(List<String> filters, boolean video, double duration) {
+        String prefix=video?"v":"a", name=video?"fade":"afade";
+        double in=decimal(prefix+"FadeIn",0,0,3600),out=decimal(prefix+"FadeOut",0,0,3600);
+        if (out>0 && !(duration>0)) throw bad("A fade out requires a known duration");
+        if (duration>0 && in+out>duration+.001)
+            throw bad("The "+(video?"video":"audio")+" fades exceed the edited duration of "+num(duration)+" seconds");
+        if (in>0) filters.add(name+"=t=in:st=0:d="+num(in));
+        if (out>0) filters.add(name+"=t=out:st="+num(Math.max(0,duration-out))+":d="+num(out));
+    }
+
+    /** Apply cleanup and EQ to the source, then normalize and fade the final mix. */
+    private String editedAudio(String source,int extra,boolean hasMusic,List<String> filters,double duration) {
+        if (source!=null) {
+            if (yes("denoise")) filters.add("afftdn=nr=12:nf=-35:tn=1");
+            int cutoff=number("highpass",0,0,1000);
+            if (cutoff>0) filters.add("highpass=f="+cutoff);
+            double bass=decimal("bass",0,-18,18),mids=decimal("mids",0,-18,18),treble=decimal("treble",0,-18,18);
+            if (bass!=0) filters.add("bass=f=120:g="+num(bass));
+            if (mids!=0) filters.add("equalizer=f=1000:t=q:w=1:g="+num(mids));
+            if (treble!=0) filters.add("treble=f=6000:g="+num(treble));
+            if (yes("compressor")) filters.add("acompressor=threshold=0.125:ratio=3:attack=10:release=180:makeup=1.5");
+            if (hasMusic || !filters.isEmpty()) {
+                filters.add("asetpts=PTS-STARTPTS");
+                graph.add(source+String.join(",",filters)+"[primary]");
+                source="[primary]";
+            }
+        }
+        if (hasMusic) {
+            double delay=decimal("musicDelay",0,0,86400);
+            if (!(duration>delay)) throw bad("The second track must start before the end of the edit");
+            double gain=decimal("musicVolume",40,0,400)/100;
+            graph.add("["+extra+":a:0]asetpts=PTS-STARTPTS,volume="+num(gain)
+                    +",adelay="+Math.round(delay*1000)+":all=1,apad=whole_dur="+num(duration)
+                    +",atrim=duration="+num(duration)+"[music]");
+            if (source==null) source="[music]";
+            else {
+                graph.add(source+"[music]amix=inputs=2:duration=longest:normalize=0[mix]");
+                source="[mix]";
+            }
+        }
+        List<String> finish=new ArrayList<>();
+        if (yes("normalize")) {
+            finish.add("loudnorm=I="+num(decimal("lufs",-16,-35,-5))+":LRA=11:TP=-1.5");
+            finish.add("aresample=48000");
+        }
+        if (yes("limiter") || hasMusic) finish.add("alimiter=limit=0.96:level=0:latency=1");
+        fades(finish,false,duration);
+        if (!finish.isEmpty()) {
+            graph.add(source+String.join(",",finish)+"[master]");
+            source="[master]";
+        }
+        return source.matches("\\[[0-9]+:a:[0-9]+\\]")?source.substring(1,source.length()-1):source;
     }
 
     /** Keep roughly 320 MiB or less in the reverse filter, whose input is uncompressed. */
@@ -343,7 +421,8 @@ public final class Commands {
     private String[] plan(String tool,List<Input> inputs,Map<String,String> opts,String out) {
         p=opts;
         Input src=inputs.get(0);
-        boolean video=!in(tool,"audio","acut","ajoin","extract");
+        boolean editor=in(tool,"vedit","aedit");
+        boolean video=!in(tool,"audio","aedit","acut","ajoin","extract");
         boolean join=in(tool,"join","ajoin","intro");
         boolean reverse="reverse".equals(tool);
         if (join && inputs.size()<2) throw bad("Choose at least two files to join");
@@ -353,24 +432,35 @@ public final class Commands {
         String vc=preview?"h264":str("vcodec","auto");
         String ac=preview?"aac":str("acodec","auto");
         boolean muted=yes("mute") || str("acodec").equals("none") || format.equals("gif");
-        String external=video && !muted?str("externalAudio"):"";
+        String external=(video || editor) && !muted?str("externalAudio"):"";
+        String overlay=editor && video?str("overlayPng"):"";
         String sub=video && !preview?str("externalSub"):"";
         boolean audio=false;
         for(Input i:inputs) audio |= i.hasAudio;
         if (!video && !audio) throw bad("The source has no audio track");
-        boolean original=audio && !muted && (external.isEmpty() || yes("addAudio"));
+        boolean original=audio && !muted && (external.isEmpty() || (editor?!yes("replaceMusic"):yes("addAudio")));
         audio=original || !external.isEmpty();
         if (!video && !audio) throw bad("Select an audio codec");
         int track=number("atrack",0,0,1024);
         int subtitle=preview?-1:number("strack",-1,-1,1024);
-        double speed=tool.equals("speed")?decimal("speed",0.5,0.05,32):!video?decimal("speed",1,0.05,32):1;
+        double speed=tool.equals("speed")?decimal("speed",0.5,0.05,32):!video||editor?decimal("speed",1,0.05,32):1;
         List<double[]> cuts=ranges(str("ranges"),src.duration,yes("remove"));
+        double edited=cuts.isEmpty()?src.duration:0;
+        for(double[] r:cuts) edited+=r[1]-r[0];
+        edited/=speed;
         if (!cuts.isEmpty() && (join || reverse)) throw bad("Cut the source before joining or reversing");
         boolean complex=join || cuts.size()>1;
         if (complex && (subtitle>=0 || !sub.isEmpty())) throw bad("Add subtitles after joining sections");
         boolean fast=yes("fast") && !preview && !complex && in(tool,"cut","acut");
         List<String> vf=video?picture(tool,speed):new ArrayList<>();
         List<String> af=audio?sound(tool,speed):new ArrayList<>();
+        List<String> videoFades=new ArrayList<>();
+        if (editor && video) {
+            grade(vf);
+            fades(videoFades,true,edited);
+            if (overlay.isEmpty()) vf.addAll(videoFades);
+            if (speed!=1 && (subtitle>=0 || !sub.isEmpty())) throw bad("Apply subtitles after changing playback speed");
+        }
         if (vc.equals("auto")) {
             if (fast && vf.isEmpty() && !yes("tenbit") && !yes("hdr")) vc="copy";
             else if ((yes("tenbit") || yes("hdr")) && in(format,"mp4","m4v","mov","mkv","ts","m2ts","mts")) vc="hevc";
@@ -383,7 +473,7 @@ public final class Commands {
                     "zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p");
         }
         if (ac.equals("auto")) ac=fast && af.isEmpty()?"copy":autoA(format);
-        if (video && vc.equals("copy") && (complex || !vf.isEmpty() || ((yes("tenbit") || yes("hdr")) && !src.hdr) || number("vbitrate",0,0,2000000)>0))
+        if (video && vc.equals("copy") && (complex || !overlay.isEmpty() || !vf.isEmpty() || ((yes("tenbit") || yes("hdr")) && !src.hdr) || number("vbitrate",0,0,2000000)>0))
             throw bad("Choose a video encoder instead of Copy for these edits");
         if (audio && ac.equals("copy") && ((complex && original) || !af.isEmpty() || number("samplerate",0,0,384000)>0 || number("channels",0,0,8)>0))
             throw bad("Choose an audio encoder instead of Copy for these edits");
@@ -418,15 +508,45 @@ public final class Commands {
         int next=inputs.size(),audioInput=0;
         if (splitAudio) { audioInput=next++; open(src.path,secondStart,length); }
         int extraIndex=next;
-        if (!external.isEmpty()) { open(external,secondStart,reverse?length:0); next++; }
+        if (!external.isEmpty()) {
+            if (editor && yes("musicLoop")) {
+                if (!(edited>0)) throw bad("Looping requires a known duration");
+                add("-stream_loop","-1");
+            }
+            open(external,editor?decimal("musicSeek",0,0,86400):secondStart,editor?edited:reverse?length:0);
+            next++;
+        }
         if (!sub.isEmpty()) open(sub,start,length);
+        int overlayIndex=next+(sub.isEmpty()?0:1);
+        if (!overlay.isEmpty()) open(overlay,0,0);
         if (complex) splice(inputs,cuts,video,original,track);
         String videoMap=video?map(complex,true,"0:V:0",vf):null;
-        String audioMap=original?map(complex,false,audioInput+":a:"+track,af):null;
-        String extraMap=external.isEmpty()?null:map(false,false,extraIndex+":a:0",original?new ArrayList<>():af);
+        if (!overlay.isEmpty()) {
+            String pos=switch(str("captionPosition","bottom")){
+                case "top" -> "H*0.06";
+                case "middle" -> "(H-h)/2";
+                default -> "H*0.94-h";
+            };
+            String srcLabel=videoMap.startsWith("[")?videoMap:"["+videoMap+"]";
+            double from=decimal("captionStart",0,0,86400),until=decimal("captionEnd",0,0,86400);
+            if ((until>0 && until<=from) || (edited>0 && from>=edited)) throw bad("Check the title start and end times");
+            String when=until>0?"between(t,"+num(from)+","+num(until)+")":"gte(t,"+num(from)+")";
+            graph.add(srcLabel+"["+overlayIndex+":v:0]overlay=x=(W-w)/2:y="+pos+":enable='"+when+"'"
+                    +(videoFades.isEmpty()?"":","+String.join(",",videoFades))+"[captioned]");
+            videoMap="[captioned]";
+        }
+        String audioMap,extraMap=null;
+        if (editor && audio) {
+            String source=original?(complex?"[audio]":"[0:a:"+track+"]"):null;
+            audioMap=editedAudio(source,extraIndex,!external.isEmpty(),af,edited);
+            if (audioMap.startsWith("[") && ac.equals("copy")) throw bad("Choose an audio encoder instead of Copy for these edits");
+        } else {
+            audioMap=original?map(complex,false,audioInput+":a:"+track,af):null;
+            extraMap=external.isEmpty()?null:map(false,false,extraIndex+":a:0",original?new ArrayList<>():af);
+        }
         if (!graph.isEmpty()) add("-filter_complex",String.join(";",graph));
         if (video) add("-map",videoMap); else add("-vn");
-        if (original) add("-map",audioMap);
+        if (audioMap!=null) add("-map",audioMap);
         if (extraMap!=null) add("-map",extraMap);
         if (!audio) add("-an");
         if (video && (subtitle>=0 || !sub.isEmpty())) {
@@ -442,12 +562,7 @@ public final class Commands {
         double cap=0;
         if (reverse || fast) cap=length;
         if ((!external.isEmpty() || speed!=1 || !sub.isEmpty()) && !join && !reverse) {
-            cap=src.duration;
-            if (!cuts.isEmpty()) {
-                cap=0;
-                for (double[] r:cuts) cap+=r[1]-r[0];
-            }
-            cap/=speed;
+            cap=edited;
         }
         if (preview) cap=cap>0?Math.min(5,cap):5;
         if (cap>0) add("-t",num(cap));

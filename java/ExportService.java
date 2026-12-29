@@ -28,7 +28,7 @@ public final class ExportService extends Service {
     NotificationManager manager;
     PowerManager.WakeLock wake;
     long notified;
-    static boolean audio(String t){ return t.matches("audio|acut|ajoin|extract"); }
+    static boolean audio(String t){ return t.matches("audio|acut|ajoin|extract|aedit"); }
     static boolean joins(String t){return t.equals("join")||t.equals("ajoin");}
     static String mime(String f,boolean audio){
         String m=MimeTypeMap.getSingleton().getMimeTypeFromExtension(f);
@@ -161,6 +161,7 @@ public final class ExportService extends Service {
                     if(join)for(int j=1;j<uris.size();j++)inputs.add(load(files,uris.get(j),dir).input);
                     if(tool.equals("intro")&&p.containsKey("outro"))inputs.add(load(files,p.get("outro"),dir).input);
                     for(String k:new String[]{"externalAudio","externalSub"})if(p.containsKey(k))p.put(k,load(files,p.get(k),dir).input.path);
+                    if(tool.equals("vedit"))MediaEditor.prepare(p,dir,main.input);
                     String ext=preview?(aud?"m4a":"mp4"):p.get("format");
                     if(ext.equals("alac"))ext="m4a";
                     String name=clean(p.getOrDefault("name",main.name.replaceFirst("\\.[^.]+$","")+" • "+Main.label(tool)));
@@ -210,7 +211,7 @@ public final class ExportService extends Service {
         String f=p.get("format"),requested=p.getOrDefault("vcodec","auto"),ac=p.getOrDefault("acodec","auto");
         double length=0;for(Commands.Input input:ins)length+=input.duration;
         if(p.containsKey("ranges")){length=0;for(double[] r:Commands.ranges(p.get("ranges"),in.duration,yes(p,"remove"))) length+=r[1]-r[0];}
-        if(tool.equals("speed")||aud)length/=d(p,"speed",tool.equals("speed")?.5:1);
+        if(tool.equals("speed")||tool.equals("vedit")||aud)length/=d(p,"speed",tool.equals("speed")?.5:1);
         if(preview){length=length>0?Math.min(length,5):5;p.remove("tenbit");p.remove("hdr");p.remove("vbitrate");p.remove("samplefmt");}
         int w=n(p,"width",0),h=n(p,"height",0);
         if(h>0&&w==0)w=(int)Math.round((double)in.width*h/Math.max(1,in.height)/2)*2;

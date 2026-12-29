@@ -58,11 +58,22 @@ final class FileTools {
         if(a.fileDialog!=null&&a.fileDialog.isShowing())return;
         var tools=new ArrayList<Choice>();
         boolean video=mime.startsWith("video/"),audio=mime.startsWith("audio/");
+        if(video||audio){
+            String editor=video?"vedit":"aedit";
+            tools.add(new Choice(video?"Video":"Audio",Main.label(editor),video?6:8,Main.colors[video?0:8],Dashboard.editorHelp(video),()->{
+                a.reset(editor);a.fromFiles=true;a.sources.add(uri.toString());a.go(3);
+            }));
+        }
         if(video||audio)for(int i=video?0:8;i<(video?(sound?8:7):11);i++){
             if((i==1||i==4)&&name.toLowerCase(Locale.ROOT).matches(".*[.](av1|obu)"))continue;
             int index=i;
             tools.add(new Choice(i<7?"Video":"Audio",Main.labels[i],i,Main.colors[i],ToolHelp.media(i),()->media(a,index,uri,false)));
             if(i==0)tools.add(new Choice("Video","Convert to AV1",0,Main.colors[0],ToolHelp.media(11),()->media(a,0,uri,true)));
+        }
+        if(PhotoActivity.accepts(name,mime))for(int i=0;i<PhotoActivity.TITLES.length;i++){
+            int index=i;
+            tools.add(new Choice("Photos",PhotoActivity.TITLES[i],25,PhotoActivity.COLORS[i],PhotoActivity.help(i),()->
+                    a.startActivity(PhotoActivity.intent(a,index,uri))));
         }
         for(String[] row:PdfCatalog.TOOLS){
             if(!PdfInputs.accepts(row[2],name,mime))continue;
@@ -75,7 +86,7 @@ final class FileTools {
             Utility u=pine.get(i);
             if(!PineInputs.accepts(u,name,mime,bytes))continue;
             int index=i;
-            tools.add(new Choice("Pine Tools  ·  "+u.getGroup(),u.getLabel(),u.getImage()?25:23,PINE,ToolHelp.pine(u),()->
+            tools.add(new Choice((u.getImage()?"Photos":"Pine Tools")+"  ·  "+u.getGroup(),u.getLabel(),u.getImage()?25:23,PINE,ToolHelp.pine(u),()->
                 a.startActivity(Pine.intent(a,index).setDataAndType(uri,mime).putExtra("inputName",name))));
         }
         LinearLayout box=a.box(false);

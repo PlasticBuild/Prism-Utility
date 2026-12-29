@@ -65,6 +65,23 @@ public final class CommandTest {
         run(List.of("ffmpeg","-v","error","-y","-f","lavfi","-i","testsrc2=s=320x240:r=24:d=2","-f","lavfi","-i","sine=sample_rate=48000:duration=2","-c:v","libx264","-c:a","aac",main.path));
         run(List.of("ffmpeg","-v","error","-y","-f","lavfi","-i","testsrc2=s=240x320:r=30:d=2","-c:v","libx264",other.path));
         Files.writeString(Path.of("my sub.srt"),"1\n00:00:00,000 --> 00:00:01,000\nHello\n");
+        run(List.of("ffmpeg","-v","error","-y","-f","lavfi","-i","color=white:s=100x18","-frames:v","1","title.png"));
+        String music="externalAudio="+main.path;
+        test(one,"vedit","mp4",2);
+        test(one,"vedit","mp4",1.6,"speed=1.25","look=mono","brightness=0.03","vFadeIn=0.15","vFadeOut=0.2");
+        test(one,"aedit","wav",2,"bass=3","mids=-2","treble=1","normalize=true","aFadeIn=0.15","aFadeOut=0.2");
+        test(one,"aedit","mp3",.8,"ranges=0-0.4,0.6-1","volume=85","limiter=true","highpass=70","denoise=true","compressor=true",music);
+        test(one,"vedit","mp4",1,"ranges=0.25-0.75,1.25-1.75","volume=40",music,"musicVolume=75","musicSeek=0.2",
+                "musicDelay=0.1","overlayPng=title.png","captionPosition=top","captionStart=0.1","captionEnd=0.8","vFadeOut=0.3","aFadeIn=0.3");
+        test(one,"vedit","mp4",4,"speed=0.5","musicLoop=true","replaceMusic=true",music,"overlayPng=title.png","captionPosition=middle");
+        test(List.of(other),"vedit","mp4",2,music,"musicDelay=0.1");
+        test(List.of(other),"vedit","mp4",2,"overlayPng=title.png");
+        test(one,"aedit","flac",1.5,"ranges=.25-1.75","replaceMusic=true",music);
+        test(one,"aedit","m4a",1.5,"ranges=.25-1.75","replaceMusic=true",music,"musicDelay=0.2","musicSeek=1");
+        test(one,"aedit","m4a",1.5,"ranges=.25-1.75","acodec=copy");
+        test(one,"aedit","wav",1.5,"ranges=.25-1.75");
+        for (String look:List.of("warm","cool","mono","sepia","negative","vivid"))
+            test(one,"vedit","mp4",2,"look="+look,"gamma=1.3","hue=12","blur=1.2","sharpen=2","vignette=true");
         for(String angle:List.of("-32.5","113","-450")) test(one,"convert","mp4",2,"rotate="+angle);
         test(one,"convert","mp4",2,"vcodec=copy","acodec=copy");
         test(one,"cut","mp4",0.75,"ranges=0.25-1");

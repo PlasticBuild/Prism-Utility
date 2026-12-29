@@ -20,7 +20,7 @@ import java.util.function.Predicate;
 @SuppressWarnings("deprecation")
 public final class PagesTest extends Instrumentation {
     static final String TARGET="com.plasticbuild.prism";
-    static final String[] PAGES={"Video Tools","Audio Tools","PDF Editing","Pine Tools","Files"};
+    static final String[] PAGES={"Video Tools","Audio Tools","Photo Tools","PDF Editing","Pine Tools","Files"};
     private Activity a;
     private final StringBuilder report=new StringBuilder();
     private int savedPosition;
@@ -33,23 +33,25 @@ public final class PagesTest extends Instrumentation {
             a=startActivitySync(new Intent(Intent.ACTION_MAIN).setClassName(TARGET,TARGET+".Main")
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TASK));
             waitForIdleSync();
-            verifyPage(0,7,"Video Converter");
-            tab(1);verifyPage(1,4,"Audio Converter");
-            tab(2);verifyPage(2,125,"PDF Editor");
+            verifyPage(0,8,"Video Converter");
+            tab(1);verifyPage(1,5,"Audio Converter");
+            tab(2);verifyPage(2,56,"Photo Converter");
+            ui(()->check(tiles().contains("Combine Photos"),"Missing Combine Photos"));
+            tab(3);verifyPage(3,126,"PDF Editor");
             ui(()->list().setSelectionFromTop(7,0));
             ui(()->{
                 savedPosition=list().getFirstVisiblePosition();
                 check(savedPosition>0,"Failed to move in PDF list");
             });
-            tab(3);verifyPage(3,112,"Rotate");
-            tab(4);files();
+            tab(4);verifyPage(4,112,"Rotate");
+            tab(5);files();
             click("Settings");
             ui(()->heading("Settings"));
             back();files();
-            back();ui(()->selected(3));
-            tab(2);
+            back();ui(()->selected(4));
+            tab(3);
             ui(()->{
-                selected(2);
+                selected(3);
                 check(list().getFirstVisiblePosition()==savedPosition,"Lost PDF position after tab change");
                 report.append("PDF position restored after Pine / Files / Settings and Back\n");
             });
@@ -60,10 +62,10 @@ public final class PagesTest extends Instrumentation {
                 check(tiles().contains("Merge PDF"),"No Merge PDF result from Audio");
                 report.append("Global search found Merge PDF from Audio\n");
             });
-            back();verifyPage(1,4,"Audio Converter");
+            back();verifyPage(1,5,"Audio Converter");
             ui(()->check(search().length()==0,"Back left query in search"));
-            back();verifyPage(0,7,"Video Converter");
-            report.append("PASS: all five destinations, Settings, scrolling, search and Back\n");
+            back();verifyPage(0,8,"Video Converter");
+            report.append("PASS: all six destinations, Settings, scrolling, search and Back\n");
             code=Activity.RESULT_OK;
         } catch(Throwable problem){
             report.append("FAIL: ").append(Log.getStackTraceString(problem));
@@ -106,7 +108,7 @@ public final class PagesTest extends Instrumentation {
     private void back(){ui(a::onBackPressed);}
     private void files(){
         ui(()->{
-            selected(4);require("file search",v->v instanceof EditText t&&"Search files".equals(t.getHint()));
+            selected(5);require("file search",v->v instanceof EditText t&&"Search files".equals(t.getHint()));
             check(find(a.getWindow().getDecorView(),v->v instanceof ListView)==null,"Tool list leaked onto Files");
             report.append("Files: file search available\n");
         });

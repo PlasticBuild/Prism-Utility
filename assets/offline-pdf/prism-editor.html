@@ -1,0 +1,120 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<title>PDF Editor</title>
+<style>
+:root{--editor-bg:#1c1c20;--editor-ink:#f4f3f8;--editor-panel:#2a292f;--editor-accent:#c2b5ff;--editor-on-accent:#161321}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+body{margin:0;font:15px/1.4 system-ui,sans-serif;background:var(--editor-bg);color:var(--editor-ink);height:100vh;overflow:hidden}
+h1,h2,p{margin:0}
+h1{font-size:24px;letter-spacing:-.6px}
+#start{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;text-align:center;height:100%;overflow:auto}
+#start svg{width:84px;color:var(--editor-accent)}
+#start p{max-width:340px;opacity:.8}
+button,select,input,textarea{font:inherit;color:inherit;background:var(--editor-panel);border:0;border-radius:12px;min-height:42px}
+button,select{padding:7px 12px;white-space:nowrap;font-weight:600;font-size:14px;flex-shrink:0}
+button:enabled:active{opacity:.7}
+button:disabled{opacity:.45}
+button[aria-pressed=true],.primary{background:var(--editor-accent);color:var(--editor-on-accent)}
+#acquire{padding:12px 24px;border-radius:24px}
+#editor{display:flex;flex-direction:column;gap:6px;height:100%;padding:6px 0}
+.row{display:flex;align-items:center;gap:6px;padding:0 9px;flex-shrink:0;overflow-x:auto;scrollbar-width:none}
+.row::-webkit-scrollbar{display:none}
+.row>span{white-space:nowrap}
+#name{flex:1;overflow:hidden;text-overflow:ellipsis;min-width:0;font-weight:600}
+#hint,#error{font-size:13px;padding:0 12px}
+#hint{opacity:.8;line-height:18px}
+#error{position:fixed;bottom:12px;left:12px;right:12px;padding:14px;border-radius:12px;color:#fff;background:#9b3748;z-index:5;text-align:center}
+#stage{flex:1;min-height:0;overflow:auto;background:var(--editor-panel);padding:12px;overscroll-behavior:contain}
+#frame{position:relative;margin:auto;isolation:isolate}
+#paper{position:absolute;top:50%;left:50%;background:white;box-shadow:0 2px 14px #0003}
+#paper canvas{position:absolute;inset:0;width:100%;height:100%;user-select:none;-webkit-user-select:none}
+#ink,#pad{touch-action:none}
+#ink.pan{touch-action:auto}
+#pages{justify-content:safe center}
+#pages button{padding:4px 12px}
+#where{min-width:68px;text-align:center}
+#style{font-size:14px}
+#style label{display:flex;align-items:center;gap:6px}
+input[type=range]{width:110px;accent-color:var(--editor-accent)}
+input[type=color]{padding:4px;width:44px;min-height:38px}
+#size-label{min-width:36px}
+dialog{color:inherit;background:var(--editor-bg);border:0;border-radius:20px;padding:18px;width:min(420px,94vw)}
+dialog::backdrop{background:#0008}
+dialog .row{justify-content:flex-end;margin-top:12px;padding:0}
+textarea{padding:12px;margin:12px 0;width:100%;resize:vertical}
+#pad{width:100%;background:white;border-radius:10px;margin-top:10px}
+@media(max-width:390px){button,select{font-size:13px;padding:5px 10px}.row{gap:4px;padding:0 6px}#pages button{padding:5px 9px}}
+@media(max-height:440px){button,input,select{min-height:34px}#editor{gap:3px}#start svg{display:none}}
+</style>
+</head>
+<body>
+<input id="file-input" type="file" accept="application/pdf" hidden>
+<section id="start">
+  <svg viewBox="0 0 80 80" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+    <path d="M51 70H18a6 6 0 0 1-6-6V16a6 6 0 0 1 6-6h26l15 15v8M43 11v15h15M24 34h19M24 44h12"/>
+    <path d="M37 61l3-10 23-23a5 5 0 0 1 7 7L47 58zM59 33l7 7"/>
+  </svg>
+  <h1>Edit a PDF</h1>
+  <p>Add text, draw, highlight and sign. Rotate, rearrange or remove pages, then save a copy.</p>
+  <button id="acquire" class="primary">Choose PDF</button>
+  <p id="message" role="status">Your original file stays unchanged.</p>
+</section>
+<main id="editor" hidden>
+  <div class="row">
+    <span id="name"></span>
+    <button id="undo">Undo</button><button id="redo">Redo</button>
+    <button class="primary" id="process-btn" disabled>Save copy</button>
+  </div>
+  <div class="row" id="tools" role="toolbar" aria-label="Editing tools">
+    <button data-tool="pan">Pan</button><button data-tool="text">Text</button>
+    <button data-tool="pen">Draw</button><button data-tool="highlight">Highlight</button>
+    <button data-tool="sign">Sign</button><button data-tool="shape">Shapes</button>
+    <button data-tool="pages">Pages</button>
+  </div>
+  <div class="row" id="style" hidden>
+    <select id="shape" aria-label="Shape" hidden><option>Rectangle</option><option>Ellipse</option><option>Line</option></select>
+    <label>Color <input type="color" id="color" value="#224ec6"></label>
+    <label>Size <input type="range" min="1" max="24" id="size"></label><span id="size-label"></span>
+  </div>
+  <div class="row" id="organize" hidden>
+    <button id="earlier">Move earlier</button><button id="later">Move later</button>
+    <button id="rotate">Rotate 90°</button><button id="delete">Delete page</button>
+  </div>
+  <div id="hint" role="status"></div>
+  <div id="stage">
+    <div id="frame"><div id="paper"><canvas id="preview"></canvas><canvas id="ink" class="pan" aria-label="Annotation layer"></canvas></div></div>
+  </div>
+  <div class="row" id="pages">
+    <button id="prev" aria-label="Previous page">‹</button><button id="where" aria-label="Go to page"></button>
+    <button id="next" aria-label="Next page">›</button>
+    <button id="zoom-out" aria-label="Zoom out">−</button><button id="fit">Fit</button><button id="zoom-in" aria-label="Zoom in">+</button>
+    <button id="page-tools">Pages</button>
+  </div>
+</main>
+<dialog id="entry">
+  <form id="text-form">
+    <h2>Add text</h2>
+    <textarea rows="3" id="words" placeholder="Type here" maxlength="2000" autofocus required></textarea>
+    <div class="row"><button type="button" data-close>Cancel</button><button class="primary">Place text</button></div>
+  </form>
+</dialog>
+<dialog id="signature">
+  <h2>Draw your signature</h2>
+  <canvas id="pad" width="960" height="350"></canvas>
+  <div class="row"><button data-close>Cancel</button><button id="clear">Clear</button><button class="primary" id="use">Use signature</button></div>
+</dialog>
+<dialog id="jump">
+  <form id="jump-form">
+    <label>Go to page <input id="number" type="number" inputmode="numeric" min="1" required style="width:7em;padding:8px"></label>
+    <div class="row"><button type="button" data-close>Cancel</button><button class="primary">Go</button></div>
+  </form>
+</dialog>
+<div id="error" role="alert" hidden></div>
+<script type="module" src="prism-editor.js"></script>
+</body>
+</html>

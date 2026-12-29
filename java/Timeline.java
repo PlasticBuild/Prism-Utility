@@ -92,12 +92,12 @@ public final class Timeline {
         };
         Cutter(Main a, Uri uri,double duration,Map<String,String> opts,Runnable refresh) {
             this.a=a; this.uri=uri; this.duration=duration;
-            boolean audio="acut".equals(a.tool) || "audio".equals(a.tool);
+            boolean audio=a.tool.matches("acut|audio|aedit");
             try {cuts.addAll(Commands.ranges(opts.get("ranges"),duration,false));}
             catch (IllegalArgumentException ignored) {}
             if (cuts.isEmpty()) cuts.add(new double[]{0,duration});
             LinearLayout body=column(a);
-            body.addView(a.text("Cut "+(audio?"audio":"video"),21,a.ink,true));
+            body.addView(a.text(audio?"Audio timeline":"Video timeline",21,a.ink,true));
             span=a.text("",13,a.muted,false);
             span.setPadding(0,a.dp(6),0,a.dp(9));
             body.addView(span);
@@ -134,6 +134,31 @@ public final class Timeline {
                 select(Math.min(selected,cuts.size()-1));
             }));
             body.addView(actions);
+            if(a.tool.matches("vedit|aedit")){
+                LinearLayout edits=row(a);
+                grow(edits,btn(a,"Split here",()->{
+                    if(!read())return;
+                    double t=strip.pos;
+                    if(t-strip.start<.01 || strip.end-t<.01){
+                        a.toast("Tap inside the section to place the playhead before splitting.");
+                        return;
+                    }
+                    cuts.set(selected,new double[]{strip.start,t});
+                    cuts.add(selected+1,new double[]{t,strip.end});
+                    select(selected+1);
+                }));
+                grow(edits,btn(a,"Duplicate",()->{
+                    if(!read())return;
+                    cuts.add(selected+1,cuts.get(selected).clone());
+                    select(selected+1);
+                }));
+                a.gap(body,5);body.addView(edits);
+                LinearLayout order=row(a);
+                grow(order,btn(a,"Move earlier",()->move(-1)));
+                grow(order,btn(a,"Move later",()->move(1)));
+                a.gap(body,5);body.addView(order);
+                body.addView(a.text("Sections play in order. Removing sections uses their original times.",12,a.muted,false));
+            }
             CheckBox remove=new CheckBox(a);
             remove.setTextColor(a.ink);
             remove.setText("Remove selected sections instead");
@@ -178,6 +203,13 @@ public final class Timeline {
             e.setOnEditorActionListener((v,id,event) -> { if(read()) seek(strip.start);return false; });
             return e;
         }
+        void move(int by){
+            if(!read())return;
+            int to=selected+by;
+            if(to<0 || to>=cuts.size()){a.toast("No section in that direction.");return;}
+            Collections.swap(cuts,selected,to);
+            select(to);
+        }
         void select(int i) {
             pause(); selected=i;
             strip.start=cuts.get(i)[0]; strip.end=cuts.get(i)[1]; update(); seek(strip.start);
@@ -189,6 +221,10 @@ public final class Timeline {
                 LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(WRAP,WRAP);
                 lp.setMargins(0,a.dp(8),a.dp(5),a.dp(8));
                 chips.addView(t,lp);
+                if(i==j)t.post(()->{
+                    if(!closed && t.getParent()==chips && chips.getParent() instanceof HorizontalScrollView sc)
+                        sc.smoothScrollTo(Math.max(0,t.getLeft()-(sc.getWidth()-t.getWidth())/2),0);
+                });
             }
         }
         void update() {

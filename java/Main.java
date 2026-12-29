@@ -23,7 +23,10 @@ public class Main extends Activity {
     static final String[] tools="convert cut join speed reverse compress intro extract audio acut ajoin".split(" ");
     static final String[] labels={"Video Converter","Video Cutter","Join Video","Slow Motion","Reverse Video","Compress Video","Intro Maker","Video to Audio","Audio Converter","Cut Audio","Join Audio"};
     static final int[] colors={0xff763dea,0xff008980,0xffbc700a,0xff007abe,0xff168549,0xff365bbc,0xffbd1176,0xff1571b7,0xff4347ab,0xffcc583a,0xff008574};
-    static String label(String key){int i=Arrays.asList(tools).indexOf(key);return i<0?"Export":labels[i];}
+    static String label(String key){
+        if("vedit".equals(key))return "Video Editor";
+        if("aedit".equals(key))return "Audio Editor";
+        int i=Arrays.asList(tools).indexOf(key);return i<0?"Export":labels[i];}
     static final int F=MATCH_PARENT,W=WRAP_CONTENT;
     int bg,panel,soft,ink,muted,accent,pad,wide,page;
     boolean light,expanded;
@@ -126,7 +129,9 @@ public class Main extends Activity {
         for(Uri u:files)if(u!=null&&"content".equals(u.getScheme())&&!SharedFiles.AUTHORITY.equals(u.getAuthority()))paths.add(u.toString());
         if(paths.isEmpty())return;
         boolean song=i.getType()!=null&&i.getType().startsWith("audio/");
-        choose("Open with",Arrays.copyOfRange(labels,song?8:0,song?11:8),k->{reset(tools[k+(song?8:0)]);sources.addAll(paths);for(String path:paths)FileHistory.record(this,Uri.parse(path));go(3);});
+        var choices=new ArrayList<>(Arrays.asList(Arrays.copyOfRange(labels,song?8:0,song?11:8)));
+        choices.add(0,song?"Audio Editor":"Video Editor");
+        choose("Open with",choices.toArray(new String[0]),k->{reset(k==0?(song?"aedit":"vedit"):tools[k-1+(song?8:0)]);sources.addAll(paths);for(String path:paths)FileHistory.record(this,Uri.parse(path));go(3);});
     }
     void go(int p){
         if(p==2&&page<2)settingsOrigin=page;
@@ -158,7 +163,7 @@ public class Main extends Activity {
         if(dashboard!=null){dashboard.rememberPosition();dashboard=null;}
         int y=keep&&scroll!=null?scroll.getScrollY():0;int revision=++generation;
         wide=getResources().getConfiguration().screenWidthDp;pad=wide>=720?28:14;
-        root=box(false);setContentView(root);colors();root.setBackgroundColor(bg);
+        root=page<2?new HomeLayout(this):box(false);setContentView(root);colors();root.setBackgroundColor(bg);
         root.setOnApplyWindowInsetsListener((v,i)->{
             Insets z=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
             int limit=Math.max(0,(v.getWidth()-dp(1120))/2);v.setPadding(Math.max(limit,z.left),z.top,Math.max(limit,z.right),z.bottom);return i;
@@ -288,7 +293,7 @@ public class Main extends Activity {
         row("Check for updates","GitHub",updates::check);
         hint("Checks GitHub for new stable releases when opened, at most once per day. Installation is optional.");
         title("Prism Utility");
-        hint("0.3.1  ·  PlasticBuild\nAll conversion and document processing runs locally. Internet access is for release checks and downloads.");
+        hint("0.3.2  ·  PlasticBuild\nAll conversion and document processing runs locally. Internet access is for release checks and downloads.");
         row("Open source","Credits",()->info("Credits","Prism Utility • PlasticBuild\nRust planner and Android MediaCodec\nFFmpegKit Maintained 8.1.9 full GPL\nRipple AI Build 84 • document workspace and local utilities\nBentoPDF and VERT • see the PDF component credits\nGson and ZXing • Apache 2.0\nKotlin standard library • Apache 2.0"));
         row("PDF component credits","Licenses",()->startActivity(new Intent(this,PdfActivity.class).putExtra("path","ripple-credits.html")));
         row("Donate","Ko-fi",()->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://ko-fi.com/plasticbuild")));}catch(Exception e){info("Donate on Ko-fi","https://ko-fi.com/plasticbuild");}});
@@ -313,7 +318,7 @@ public class Main extends Activity {
         names.add(0,"Save current settings…");names.add(1,"Reset settings");
         choose("Presets",names.toArray(new String[0]),idx->{
             if(idx==0)prompt("Save preset","Preset name","",name->{if(name.isEmpty())return;
-                HashMap<String,String> copy=new HashMap<>(opts);copy.keySet().removeIf(k->k.matches("externalAudio|externalSub|intro|outro|name|ranges|remove|segment|parts|crop|title|artist|album|year|track|comment|genre|composer|atrack|strack"));
+                HashMap<String,String> copy=new HashMap<>(opts);copy.keySet().removeIf(k->k.matches("externalAudio|externalSub|intro|outro|name|ranges|remove|segment|parts|crop|caption|title|artist|album|year|track|comment|genre|composer|atrack|strack"));
                 p.edit().putString(name,new JSONObject(copy).toString()).apply();toast("Preset saved");});
             else if(idx==1){defaults();refresh();}
             else{String name=names.get(idx);choose(name,new String[]{"Apply","Delete"},k->{if(k==0){defaults();parse(p.getString(name,"{}"));refresh();}else new AlertDialog.Builder(this).setMessage("Delete "+name+"?").setPositiveButton("Delete",(d,j)->p.edit().remove(name).apply()).setNegativeButton("Cancel",null).show();});}
@@ -370,13 +375,14 @@ public class Main extends Activity {
         player.start();
     }
     void editor(){
-        boolean aud=audio(tool),join=joins(tool),cut=tool.matches("cut|acut");
+        boolean aud=audio(tool),join=joins(tool),cut=tool.matches("cut|acut"),editing=tool.matches("vedit|aedit");
         for(int i=0;i<sources.size();i++)file(i);
         Media first=sources.isEmpty()?null:media.get(sources.get(0));
         body.addView(button(sources.isEmpty()?"Choose files":"＋  Add files",sources.isEmpty(),()->pick("sources")),F,W);
-        if(sources.isEmpty()){hint("Choose "+(tool.matches("acut|audio|ajoin")?"audio":"video")+" files from your device. You can select several at once.");return;}
+        if(sources.isEmpty()){hint("Choose "+(tool.matches("acut|audio|ajoin|aedit")?"audio":"video")+" files from your device. You can select several at once.");return;}
         if(sources.size()>1)hint(join?"Hold a filename and drag to reorder the clips.":"Each file will be exported separately. Tap a filename for details.");
         if(!join&&sources.size()>1)toggle("Smallest first","smallest",false);
+        if(editing)MediaEditor.controls(this);
         if(tool.equals("intro")){title("Intro & outro");attach("Opening clip","intro");attach("Closing clip","outro");}
         if(cut){
             title("Trim & split");trim(first);
@@ -384,7 +390,7 @@ public class Main extends Activity {
             toggle("Fast cut at keyframes","fast",false);
             field("Equal parts","parts","Number of files"," parts");field("Split every","segment","Seconds"," s");
         }
-        if(tool.equals("speed")||aud){
+        if(!editing&&(tool.equals("speed")||aud)){
             title("Playback");select("Speed","speed","0.25 0.33 0.4 0.5 0.75 1 1.25 1.5 2 2.5 3 4 custom");
             if(!aud){toggle("Super smooth motion","smooth",false);toggle("Match audio speed","slowAudio",true);}
         }
@@ -418,14 +424,14 @@ public class Main extends Activity {
                     if(!"av1".equals(opts.get("vcodec")))toggle("10-bit output","tenbit",false);toggle("Keep HDR tags","hdr",false);
                     hint("HEVC, VP9 and AV1 support 10-bit output. HDR needs a compatible source and player.");
                 });
-                group("Crop, rotate & flip",()->{
+                if(!editing)group("Crop, rotate & flip",()->{
                     row("Crop",val("crop","Full frame"),()->{if(first==null||first.input.width==0)toast("Wait for a valid video");else Timeline.crop(this,Uri.parse(sources.get(0)),first.input.width,first.input.height,opts,this::refresh);});
                     select("Rotation","rotate","auto 90 -90 180 custom");select("Flip","flip","auto horizontal vertical both");
                     toggle("Stretch to fit","stretch",false);if(!cut&&!join&&!tool.equals("reverse"))trim(first);
                 });
-                group("Audio & tracks",()->{audioSettings(first,false);attach("External audio","externalAudio");if(opts.containsKey("externalAudio"))toggle("Keep source audio too","addAudio",false);});
+                if(!editing)group("Audio & tracks",()->{audioSettings(first,false);attach("External audio","externalAudio");if(opts.containsKey("externalAudio"))toggle("Keep source audio too","addAudio",false);});
                 if(!join&&!tool.matches("intro|reverse"))group("Subtitles",()->{track("Subtitle track","strack",first==null?new String[0]:first.subTracks);attach("External subtitles","externalSub");hint("Use text subtitles with MP4, MKV, MOV or WebM.");});
-            }else if(!cut&&!join)trim(first);
+            }else if(!editing&&!cut&&!join)trim(first);
             group("Metadata",()->{
                 toggle("Remove original tags","stripMetadata",false);
                 for(String k:"title artist album genre year composer track comment".split(" "))field(Character.toUpperCase(k.charAt(0))+k.substring(1),k,"Leave blank to keep original","");

@@ -4,7 +4,8 @@ package com.plasticbuild.prism;
 /** Bundled PDF editing destinations; internal viewers and the Ripple chat bridge are not standalone tools. */
 final class PdfCatalog {
     static final String[][] TOOLS = {
-        {"Edit & organize", "PDF Editor", "edit-pdf.html", "Annotate, highlight, redact, comment, add shapes/images, search, and view PDFs."},
+        {"Edit & organize", "PDF Editor", "prism-editor.html", "Annotate, draw, sign, highlight and organize pages, then save a new PDF."},
+        {"Edit & organize", "Annotate PDF", "edit-pdf.html", "Annotate, highlight, redact, comment, add shapes/images, search, and view PDFs."},
         {"Edit & organize", "Edit PDF Text", "edit-pdf-text.html", "Click any paragraph and edit it in place with live reflow, fonts, and styling."},
         {"Edit & organize", "PDF Multi Tool", "pdf-multi-tool.html", "Import PDFs or images, arrange and edit pages, and export a new PDF."},
         {"Edit & organize", "Merge PDF", "merge-pdf.html", "Combine whole files, or select specific pages to merge into a new document."},
