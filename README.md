@@ -2,7 +2,7 @@
 
 An Android toolbox with offline conversion tools for phones and foldables. Prism combines a video and audio editor with the PDF workspace and local utilities from [Ripple AI](https://github.com/PlasticBuild/Ripple-AI).
 
-**0.2.2 • ARM64 test build • Android 12L or newer**
+**0.3.0 • ARM64 test build • Android 12L or newer**
 
 ### What you can do
 
@@ -14,7 +14,14 @@ An Android toolbox with offline conversion tools for phones and foldables. Prism
 
 Switch between **Video**, **Audio**, **PDF**, **Pine** and **Files** using the bottom bar. Each tool page remembers your position. Search across all 248 tools from any tool page. Each tile opens its editor directly. For media, choose one or more files, then tap **Preview** or **Export**. For joins, hold a filename and drag to reorder. Tap **Advanced controls** for track selection, video filters and tags. Files go to **Downloads/Prism** by default. The Files tab can open, share, rename or remove exports.
 
-### PDF editing in 0.2.2
+### Files and AV1
+
+- **All Files** opens a location browser. Use **Choose file** or **Add folder** for limited access. To browse shared storage directly, tap **Internal storage** and enable Android’s optional **All files access**. It grants broad read and write access to shared storage. Prism opens the selected sources read-only. Other apps’ private data stays out of the browser.
+- **Recent** remembers up to 100 files opened or saved in Prism. **Exports** shows saved results, including those from previous releases. Removing a history entry leaves the file on disk. Search matches names in the displayed folder or list.
+- Tap a file to search the compatible tools. Prism supplies it to the chosen editor as the first input. Use **Open with…** for another app. Some providers grant temporary access only. Re-select a file if access expires.
+- Tap a video and select **Convert to AV1**, or use **Video Converter → Profile → AV1**. Choose MP4, MKV or WebM and optionally enable 10-bit AV1. Software encoding can be slow. Raw OBU streams may have no frame rate or duration, limiting time-based edits.
+
+### PDF editing
 
 The Android host supplies missing JavaScript APIs for PDF.js and connects Markdown export to Android printing. The build keeps the original document pack intact and applies version-checked fixes through `pdf_overlays.py` and the individual import modules. These address pages added to an imported form, stamp annotations, XML data, embedded Pages previews, Markdown printing, bitmap encoding and JSON round trips. For CPDF documents with raw non-UTF-8 data, the JSON file uses a Prism byte-string marker. Import it in Prism to restore the binary data. The original input document remains unchanged.
 
@@ -50,9 +57,11 @@ rustup target add --toolchain 1.90.0 aarch64-linux-android
 RUSTUP_TOOLCHAIN=1.90.0 bash assemble.sh
 ```
 
-The signed APK is written to `out/arm64-v8a/Prism-Utility-0.2.2.apk`. The script creates a local test identity in the ignored `.cache` folder. Keep that identity for your own upgrades. To use your own keystore, set `KEYSTORE` and `PASSFILE` to absolute paths before building. Never commit those files.
+The signed APK is written to `out/arm64-v8a/Prism-Utility-0.3.0.apk`. The script creates a local test identity in the ignored `.cache` folder. Keep that identity for your own upgrades. To use your own keystore, set `KEYSTORE` and `PASSFILE` to absolute paths before building. Never commit those files.
 
 ### Tests
+
+The **Files and AV1 on Android** workflow builds with a disposable key and runs on an Android 15 emulator. It exercises navigation at two widths, editor handoffs, a saved PDF and AV1 exports with full-frame decoding. Its fixture script is intended only for disposable CI emulators.
 
 With desktop FFmpeg and ffprobe installed, run `bash test.sh` after building. The tests inspect APK content and native binaries, exercise desktop FFmpeg exports, run Pine text and file operations, and validate image operation settings. See [planner tests](native/README.md) for separate JNI checks. Desktop tests do not establish device codec compatibility.
 

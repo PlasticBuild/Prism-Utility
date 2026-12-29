@@ -267,7 +267,26 @@ public final class Commands {
                     if ("h264high_l4".equals(v)) add("-level:v","4.2");
                 }
                 break;
-            case "libvpx": case "libvpx-vp9": case "libaom-av1":
+            case "libaom-av1":
+                if (!in(format,"mp4","m4v","mkv","webm"))
+                    throw bad("Choose MP4, MKV or WebM for AV1 video.");
+                // Full lookahead can retain dozens of uncompressed frames. Keep
+                // the default bounded on phones, especially for 4K 10-bit jobs.
+                int effort=switch(preset) {
+                    case "ultrafast","superfast","veryfast" -> 8;
+                    case "faster" -> 7;
+                    case "fast" -> 6;
+                    case "medium" -> 5;
+                    case "slow" -> 4;
+                    case "slower" -> 3;
+                    case "veryslow" -> 2;
+                    default -> 8;
+                };
+                if (kbps==0) add("-crf",""+number("crf",compress?40:32,0,63),"-b:v","0");
+                add("-cpu-used",""+effort,"-row-mt","1","-lag-in-frames",effort>=7?"8":"16");
+                if (in(format,"mp4","m4v")) add("-tag:v","av01");
+                break;
+            case "libvpx": case "libvpx-vp9":
                 if (kbps==0) add("-crf",""+Math.max(4,crf),"-b:v",enc.equals("libvpx")?"2500k":"0");
                 add("-cpu-used",in(preset,"slow","veryslow")?"3":"6");
                 if (!enc.equals("libvpx")) add("-row-mt","1");
@@ -389,7 +408,13 @@ public final class Commands {
             secondStart=yes("reverseAudio")?backward:forward;
             splitAudio=original && Math.abs(secondStart-start)>0.00001;
         }
-        for(Input input:inputs) open(input.path,start,length);
+        for(Input input:inputs) {
+            // Select the bundled CPU decoder for the first real video stream
+            // only. A cover image or another clip may use a different codec.
+            if (video && !"copy".equals(vc) && "av1".equals(input.vcodec))
+                add("-c:V:0","libdav1d","-threads:V:0",""+number("threads",4,1,64));
+            open(input.path,start,length);
+        }
         int next=inputs.size(),audioInput=0;
         if (splitAudio) { audioInput=next++; open(src.path,secondStart,length); }
         int extraIndex=next;

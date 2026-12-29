@@ -146,6 +146,9 @@ public final class Hardware {
 
             MediaFormat fmt = MediaFormat.createVideoFormat(mime(codec), width, height);
             fmt.setInteger(KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
+            // This EGL pipeline is 8-bit SDR. Request AV1 Main 8 explicitly.
+            // A vendor encoder that cannot honor it falls back to software.
+            if ("av1".equals(codec)) fmt.setInteger(KEY_PROFILE, AV1ProfileMain8);
             fmt.setInteger(KEY_BIT_RATE, kbps * 1000);
             fmt.setInteger(KEY_FRAME_RATE, fps > 0 ? fps : 30);
             fmt.setInteger(KEY_I_FRAME_INTERVAL, 2);
@@ -196,7 +199,10 @@ public final class Hardware {
                 int index = enc.dequeueOutputBuffer(b, 10000);
                 if (index == INFO_OUTPUT_FORMAT_CHANGED) {
                     require(videoTrack < 0, "Encoder changed format mid-stream");
-                    videoTrack = mux.addTrack(enc.getOutputFormat());
+                    MediaFormat encoded = enc.getOutputFormat();
+                    require(mime(codec).equals(encoded.getString(KEY_MIME)), "Unexpected output codec");
+                    if ("av1".equals(codec)) requireSdr(encoded);
+                    videoTrack = mux.addTrack(encoded);
                     mux.start();
                     continue;
                 }

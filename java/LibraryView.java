@@ -24,7 +24,7 @@ import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.BooleanSupplier;
 
-/** App-owned export history. Files live in Downloads/Prism or a SAF directory. */
+/** File browser, recent documents and app-owned export history. */
 public final class LibraryView {
     private static final String HISTORY = "prism_exports";
     private static final String DIR = Environment.DIRECTORY_DOWNLOADS + "/Prism/";
@@ -125,6 +125,7 @@ public final class LibraryView {
                     .put("tree", saf ? tree : "").put("details",details);
             check(cancelled);
             history(ctx).edit().putString(key, meta.toString()).apply();
+            FileHistory.note(ctx,meta);
             done = true;
             return dest;
         } finally {
@@ -138,28 +139,31 @@ public final class LibraryView {
         final Uri uri;
         final long time, bytes;
         final int group;
+        final boolean directory,local;
         Item(String id, String raw) throws Exception {
             key=id;
             json=new JSONObject(raw);
             uri=Uri.parse(json.getString("uri"));
             name=json.getString("name");
-            mime=json.getString("mime");
+            if(!"content".equals(uri.getScheme()))throw new IOException();
+            mime=FileHistory.type(name,json.getString("mime"));
+            directory=json.optBoolean("folder");local=SharedFiles.AUTHORITY.equals(uri.getAuthority());
             tree=json.optString("tree");
             time=json.getLong("when");
             bytes=json.getLong("size");
             group=mime.startsWith("video/")?1:mime.startsWith("audio/")?2:mime.startsWith("image/")?3:4;
         }
-        String size(Context c) { return android.text.format.Formatter.formatFileSize(c, bytes); }
+        String size(Context c) { return bytes<0?"Unknown size":android.text.format.Formatter.formatFileSize(c, bytes); }
         String date() { return DateFormat.getDateInstance(DateFormat.MEDIUM).format(new Date(time)); }
         String ext() { int dot=name.lastIndexOf('.'); return dot>0 ? name.substring(dot) : ""; }
     }
 
     public static View create(Main a) { return new Browser(a).view(); }
 
-    private static final class Browser extends BaseAdapter implements SharedPreferences.OnSharedPreferenceChangeListener {
+    static final class Browser extends BaseAdapter implements SharedPreferences.OnSharedPreferenceChangeListener {
         final Main a;
         final SharedPreferences prefs;
-        final SharedPreferences saved;
+        final SharedPreferences saved,recent,folders;
         final ArrayList<Item> all = new ArrayList<>(), shown = new ArrayList<>();
         final String[] sortLabels = {"Newest first", "Oldest first", "Largest first", "Smallest first", "Name A–Z", "Name Z–A"};
         final String[] categories = {"All", "Video", "Audio", "Images", "Documents"};
@@ -175,9 +179,14 @@ public final class LibraryView {
         Browser(Main main) {
             a=main;
             prefs=a.getSharedPreferences("prism_file_view", Context.MODE_PRIVATE);
-            saved=history(a);
+            saved=history(a);recent=FileHistory.recent(a);folders=FileHistory.folders(a);
+            tab=a.fileState.getInt("tab",ALL);kind=a.fileState.getInt("kind");
+            restore=a.fileState.getInt("pos",0);
+            var chain=a.fileState.getStringArrayList("folders");
+            if(chain!=null)for(String json:chain)try{path.add(new Item(new JSONObject(json).getString("uri"),json));}catch(Exception e){path.clear();break;}
+            if(everLocal()&&!Environment.isExternalStorageManager())path.clear();
             grid=prefs.getBoolean("grid",false);
-            order=prefs.getInt("order",0);
+            order=prefs.getInt("order"+tab,tab==ALL?4:prefs.getInt("order",0));
             list=new GridView(a);
             list.setSelector(android.R.color.transparent);
             list.setHorizontalSpacing(dp(10));
@@ -185,7 +194,7 @@ public final class LibraryView {
             list.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
             list.setClipToPadding(false);
             list.setPadding(0,0,0,dp(24));
-            list.setOnItemClickListener((parent,v,pos,id) -> open(shown.get(pos),false));
+            list.setOnItemClickListener((parent,v,pos,id) -> launch(shown.get(pos)));
             list.setOnItemLongClickListener((parent,v,pos,id) -> { menu(shown.get(pos)); return true; });
             search=new EditText(a);
             search.setSingleLine(true);
@@ -196,6 +205,7 @@ public final class LibraryView {
             search.setTextSize(15);
             search.setPadding(dp(16),0,dp(12),0);
             search.setBackground(a.round(a.panel,17));
+            search.setText(a.fileState.getString("query",""));
             search.addTextChangedListener(new TextWatcher() {
                 public void beforeTextChanged(CharSequence t,int start,int count,int after) {}
                 public void onTextChanged(CharSequence t,int start,int before,int count) {}
@@ -212,7 +222,7 @@ public final class LibraryView {
             sort.setOnClickListener(v -> new AlertDialog.Builder(a).setTitle("Sort files")
                     .setSingleChoiceItems(sortLabels,order,(dialog,n) -> {
                         order=n;
-                        prefs.edit().putInt("order",n).apply();
+                        prefs.edit().putInt("order"+tab,n).apply();
                         filter();
                         dialog.dismiss();
                         list.setSelection(0);
@@ -246,11 +256,12 @@ public final class LibraryView {
         View view() {
             LinearLayout root=row(true);
             root.setPadding(dp(14),dp(4),dp(14),0);
+            storageBar(root);
             LinearLayout bar=row(false);
             bar.addView(search,weight());
             bar.addView(layout,dp(72),MATCH);
             root.addView(bar,MATCH,dp(48));
-            LinearLayout tools=row(false);
+            tools=row(false);
             tools.setPadding(0,dp(10),0,dp(12));
             HorizontalScrollView scroller=new HorizontalScrollView(a);
             scroller.setHorizontalScrollBarEnabled(false);
@@ -271,14 +282,15 @@ public final class LibraryView {
             body.addView(blank,MATCH,MATCH);
             root.addView(body,new LinearLayout.LayoutParams(MATCH,0,1));
             root.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
-                public void onViewAttachedToWindow(View v) { saved.registerOnSharedPreferenceChangeListener(Browser.this); reload(); }
-                public void onViewDetachedFromWindow(View v) { saved.unregisterOnSharedPreferenceChangeListener(Browser.this); }
+                public void onViewAttachedToWindow(View v) { attached=true;
+                    for(var p:List.of(saved,recent,folders))p.registerOnSharedPreferenceChangeListener(Browser.this);reload(); }
+                public void onViewDetachedFromWindow(View v) { attached=false;ticket++;
+                    for(var p:List.of(saved,recent,folders))p.unregisterOnSharedPreferenceChangeListener(Browser.this); }
             });
             root.addOnLayoutChangeListener((v,l,t,r,b,oldL,oldT,oldR,oldB) -> {
                 if (r-l != oldR-oldL) list.setNumColumns(columns(r-l));
             });
             arrange();
-            reload();
             return root;
         }
 
@@ -290,16 +302,227 @@ public final class LibraryView {
             list.setAdapter(this);
         }
 
-        @Override public void onSharedPreferenceChanged(SharedPreferences p,String key) { reload(); }
-
-        void reload() {
-            all.clear();
-            for (Map.Entry<String,?> e:saved.getAll().entrySet()) {
-                try { all.add(new Item(e.getKey(), String.valueOf(e.getValue()))); } catch (Exception ignored) {}
+        @Override public void onSharedPreferenceChanged(SharedPreferences p,String key){
+            if(!attached)return;
+            if((p==recent&&tab==RECENT)||(p==saved&&tab==EXPORTS)||(p==folders&&tab==ALL&&root()))reload();
+        }
+        static final int ALL=0, RECENT=1, EXPORTS=2, PICK=811, ADD=812, ALLOW=813;
+        final String[] titles={"All Files","Recent","Exports"};
+        final TextView[] tabs=new TextView[3];
+        final ArrayList<Item> path=new ArrayList<>();
+        LinearLayout locations,tools;
+        int selection;
+        TextView up;
+        int tab, ticket, restore;
+        boolean attached,loading,permission;
+        String problem="";
+        boolean root(){return path.isEmpty();}
+        Item folder(){return root()?null:path.get(path.size()-1);}
+        void remember(){
+            var b=a.fileState;
+            b.putInt("tab",tab); b.putString("query",search.getText().toString());
+            b.putInt("kind",kind);b.putInt("pos",Math.max(0,list.getFirstVisiblePosition()));
+            ArrayList<String> chain=new ArrayList<>();
+            for(Item it:path)chain.add(it.json.toString());
+            b.putStringArrayList("folders",chain);
+        }
+        void resume(){
+            if(!attached)return;
+            boolean now=Environment.isExternalStorageManager();
+            if(everLocal()&&!now)path.clear();
+            if(tab==ALL||permission!=now)reload();
+        }
+        boolean everLocal(){return !root()&&SharedFiles.AUTHORITY.equals(folder().uri.getAuthority());}
+        void resetFilters(){
+            selection++;kind=0;search.setText("");restore=0;list.setSelection(0);
+        }
+        void switchTo(int section){
+            tab=section;order=prefs.getInt("order"+tab,tab==ALL?4:0);resetFilters();reload();
+        }
+        boolean back(){
+            if(search.length()>0||kind!=0){resetFilters();return true;}
+            if(tab==ALL&&!root()){path.remove(path.size()-1);resetFilters();reload();return true;}
+            return false;
+        }
+        void enter(Item folder){
+            if(folder.local&&!Environment.isExternalStorageManager()){requestStorage();return;}
+            path.add(folder);resetFilters();reload();
+        }
+        void requestStorage(){
+            new AlertDialog.Builder(a).setTitle("Browse shared storage?")
+                .setMessage("Android’s All files access lets Prism read and change files in shared storage. Prism uses it to browse folders and open your selections. You can also choose individual files or add a folder without granting this permission.")
+                .setPositiveButton("Open settings",(d,w)->{
+                    try{a.startActivityForResult(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                        Uri.parse("package:"+a.getPackageName())),ALLOW);}
+                    catch(Exception e){
+                        try{a.startActivityForResult(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION),ALLOW);}
+                        catch(Exception denied){a.toast("Use Choose file or Add folder to continue.");}
+                    }
+                }).setNeutralButton("Choose file",(d,w)->pick(false)).setNegativeButton("Cancel",null).show();
+        }
+        void pick(boolean tree){
+            var intent=new Intent(tree?Intent.ACTION_OPEN_DOCUMENT_TREE:Intent.ACTION_OPEN_DOCUMENT);
+            if(!tree)intent.addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+            try{a.startActivityForResult(intent,tree?ADD:PICK);}
+            catch(Exception e){a.toast("No document picker is available.");}
+        }
+        boolean result(int code,int ok,Intent data){
+            if(code==ALLOW){resume();return true;}
+            if(code!=PICK&&code!=ADD)return false;
+            if(ok!=android.app.Activity.RESULT_OK||data==null)return true;
+            Uri uri=data.getData();
+            if(uri==null||!"content".equals(uri.getScheme()))return true;
+            if(code==ADD)try{a.getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);}
+            catch(Exception e){if(code==ADD){a.toast("Could not keep folder access. Try another folder.");return true;}}
+            if(code==ADD){
+                try{
+                    Uri doc=DocumentsContract.buildDocumentUriUsingTree(uri,DocumentsContract.getTreeDocumentId(uri));
+                    var entry=folderData(doc,DocumentsContract.getTreeDocumentId(uri),uri.toString());
+                    String caption=entry.getString("name");
+                    FileHistory.io.execute(()->{
+                        try{
+                            entry.put("name",displayName(a.getContentResolver(),doc,caption));
+                            folders.edit().putString(uri.toString(),entry.toString()).apply();
+                            a.ui.post(()->{
+                                if(!attached||tab!=ALL)return;
+                                try{path.clear();enter(new Item(uri.toString(),entry.toString()));}
+                                catch(Exception ex){reload();}
+                            });
+                        }catch(Exception ex){message("Can’t open this folder.");}
+                    });
+                }catch(Exception e){a.toast("Select a folder to browse.");}
+            }else FileHistory.io.execute(()->{
+                try{
+                    JSONObject file=FileHistory.describe(a,uri);
+                    Item it=new Item(uri.toString(),file.toString());
+                    a.ui.post(()->{if(attached)launch(it);});
+                }catch(Exception e){message("Can’t read the selected file.");}
+            });
+            return true;
+        }
+        void launch(Item it){
+            if(it.directory){enter(it);return;}
+            FileTools.show(a,it.uri,it.name,it.mime,it.bytes);
+        }
+        static JSONObject folderData(Uri uri,String name,String tree)throws Exception{
+            return FileHistory.metadata(uri,name,DocumentsContract.Document.MIME_TYPE_DIR,0,0)
+                .put("folder",true).put("tree",tree);
+        }
+        void storageBar(LinearLayout root){
+            var nav=row(false);nav.setBackground(a.round(a.panel,19));nav.setPadding(dp(4),dp(4),dp(4),dp(4));
+            for(int i=0;i<titles.length;i++){
+                final int n=i;
+                tabs[i]=button(titles[i],15);
+                tabs[i].setContentDescription(titles[i]);
+                tabs[i].setOnClickListener(v->switchTo(n));
+                nav.addView(tabs[i],weight());
             }
-            filter();
+            root.addView(nav,MATCH,dp(52));a.gap(root,8);
+            locations=row(false);
+            var pickOne=button("Choose file",14);pickOne.setOnClickListener(v->pick(false));
+            var pickTree=button("Add folder",14);pickTree.setOnClickListener(v->pick(true));
+            locations.addView(pickOne,weight());locations.addView(pickTree,weight());
+            root.addView(locations,MATCH,dp(44));
+            up=button("",15);up.setGravity(Gravity.CENTER_VERTICAL);
+            up.setContentDescription("Up one folder");up.setOnClickListener(v->{
+                if(!root())path.remove(path.size()-1);
+                resetFilters();reload();
+            });
+            root.addView(up,MATCH,dp(46));
+        }
+        void updateTabs(){
+            for(int i=0;i<titles.length;i++){
+                boolean active=tab==i;
+                tabs[i].setBackground(active?a.round(a.soft,16):null);
+                tabs[i].setTextColor(active?a.accent:a.muted);tabs[i].setSelected(active);
+            }
+            tools.setVisibility((tab==ALL&&root())||a.getResources().getConfiguration().screenHeightDp<480?View.GONE:View.VISIBLE);
+            locations.setVisibility(tab==ALL&&root()?View.VISIBLE:View.GONE);
+            up.setVisibility(tab==ALL&&!root()?View.VISIBLE:View.GONE);
+            if(!root())up.setText("‹   "+folder().name);
+        }
+        List<Item> directory(Item at,boolean allowed)throws Exception{
+            var found=new ArrayList<Item>();
+            if(at==null){
+                var manager=a.getSystemService(android.os.storage.StorageManager.class);
+                for(var volume:manager.getStorageVolumes()){
+                    File dir=volume.getDirectory();
+                    if(dir==null)continue;
+                    String label=volume.isPrimary()?"Internal storage":volume.getDescription(a);
+                    Uri uri=SharedFiles.uri(dir.getCanonicalFile());
+                    found.add(new Item(uri.toString(),folderData(uri,label,"").toString()));
+                }
+                for(var e:folders.getAll().entrySet()){
+                    try{found.add(new Item(e.getKey(),(String)e.getValue()));}catch(Exception ignored){}
+                }
+                return found;
+            }
+            if(at.local){
+                if(!allowed)throw new IOException();
+                File dir=SharedFiles.resolve(a,at.uri);
+                File[] children=dir.listFiles();
+                if(children==null)throw new IOException();
+                for(File file:children){
+                    if(Thread.currentThread().isInterrupted())break;
+                    if(file.isHidden()||!file.canRead())continue;
+                    boolean folder=file.isDirectory();
+                    if(!folder&&!file.isFile())continue;
+                    if(dir.getName().equalsIgnoreCase("Android")&&file.getName().matches("(?i)data|obb"))continue;
+                    Uri uri=SharedFiles.uri(file);
+                    JSONObject info=folder?folderData(uri,file.getName(),""):
+                        FileHistory.metadata(uri,file.getName(),null,file.length(),file.lastModified());
+                    found.add(new Item(uri.toString(),info.toString()));
+                }
+            }else{
+                Uri tree=Uri.parse(at.tree);
+                Uri children=DocumentsContract.buildChildDocumentsUriUsingTree(tree,DocumentsContract.getDocumentId(at.uri));
+                String[] columns={"document_id",NAME,"mime_type",OpenableColumns.SIZE,"last_modified"};
+                try(Cursor c=a.getContentResolver().query(children,columns,null,null,null)){
+                    if(c==null)throw new IOException();
+                    while(c.moveToNext()){
+                        if(c.isNull(0)||c.isNull(1))continue;
+                        Uri uri=DocumentsContract.buildDocumentUriUsingTree(tree,c.getString(0));
+                        String name=c.getString(1),mime=c.getString(2);
+                        boolean folder=DocumentsContract.Document.MIME_TYPE_DIR.equals(mime);
+                        JSONObject info=folder?folderData(uri,name,at.tree):
+                            FileHistory.metadata(uri,name,mime,c.isNull(3)?-1:c.getLong(3),c.getLong(4)).put("tree",at.tree);
+                        found.add(new Item(uri.toString(),info.toString()));
+                    }
+                }
+            }
+            return found;
         }
 
+        void reload(){
+            int serial=++ticket;
+            problem="";loading=false;
+            updateTabs();
+            permission=Environment.isExternalStorageManager();
+            int position=restore>=0?restore:Math.max(0,list.getFirstVisiblePosition());
+            if(tab!=ALL){
+                all.clear();
+                var store=tab==RECENT?recent:saved;
+                for(var entry:store.getAll().entrySet()){
+                    try{all.add(new Item(entry.getKey(),(String)entry.getValue()));}catch(Exception ignored){}
+                }
+                filter();list.setSelection(position);restore=-1;return;
+            }
+            final var at=folder();final boolean allowed=permission;
+            loading=true;all.clear();filter();
+            a.workers.execute(()->{
+                List<Item> result=null;
+                try{result=directory(at,allowed);}catch(Exception ignored){}
+                List<Item> items=result;
+                a.ui.post(()->{
+                    if(serial!=ticket||!attached)return;
+                    loading=false;
+                    if(items==null)problem="This folder isn’t available. Check access or choose it again.";
+                    else all.addAll(items);
+                    filter();list.setSelection(position);restore=-1;
+                });
+            });
+        }
         void filter() {
             sort.setText(sortLabels[order]+"  ▾");
             for (int i=0;i<chips.length;i++) {
@@ -310,21 +533,30 @@ public final class LibraryView {
             String query=search.getText().toString().trim().toLowerCase(Locale.ROOT);
             shown.clear();
             for (Item item : all) {
-                if (kind!=0 && item.group!=kind) continue;
+                if(kind!=0&&!item.directory&&item.group!=kind)continue;
                 if (item.name.toLowerCase(Locale.ROOT).contains(query)) shown.add(item);
             }
             Comparator<Item> cmp;
             if (order < 2) cmp=Comparator.comparingLong(x -> x.time);
             else if (order < 4) cmp=Comparator.comparingLong(x -> x.bytes);
             else cmp=(x,y)->x.name.compareToIgnoreCase(y.name);
-            shown.sort(order==0 || order==2 || order==5 ? cmp.reversed() : cmp);
+            Comparator<Item> files=order==0||order==2||order==5?cmp.reversed():cmp;
+            shown.sort((x,y)->x.directory!=y.directory?(x.directory?-1:1):
+                    x.directory?x.name.compareToIgnoreCase(y.name):files.compare(x,y));
             notifyDataSetChanged();
             blank.setVisibility(shown.isEmpty() ? View.VISIBLE : View.GONE);
             if (shown.isEmpty()) {
-                notice.setText(all.isEmpty() ? "Your exports will appear here." : "No matching files");
-                action.setText(all.isEmpty() ? "Explore tools" : "Clear filters");
+                boolean filtered=kind!=0||search.length()>0;
+                action.setVisibility(loading?View.GONE:View.VISIBLE);
+                notice.setText(loading?"Loading…":!problem.isEmpty()?problem:filtered?"No matching files":
+                    tab==RECENT?"Files you open or save in Prism will appear here.":
+                    tab==EXPORTS?"Your exports will appear here.":root()?"Choose a file or folder to get started.":"This folder is empty.");
+                action.setText(filtered?"Clear filters":tab==EXPORTS?"Explore tools":tab==ALL&&!root()?"Up one folder":"Choose file");
                 action.setOnClickListener(v -> {
-                    if (all.isEmpty()) a.home(); else { kind=0; search.setText(""); filter(); }
+                    if(filtered)resetFilters();
+                    else if(tab==EXPORTS)a.home();
+                    else if(tab==ALL&&!root())back();
+                    else pick(false);
                 });
             }
         }
@@ -377,18 +609,23 @@ public final class LibraryView {
 
             void bind(Item item) {
                 title.setText(item.name);
-                meta.setText(item.size(a) + (compact ? "" : "  ·  " + item.date()));
+                meta.setText(item.directory?(item.local&&root()&&!permission?"Tap to allow access":root()?"Storage location":"Folder"):
+                    item.size(a)+(compact||item.time<=0?"":"  ·  "+item.date()));
                 more.setContentDescription("Options for " + item.name);
+                more.setVisibility(item.directory&&(item.local||!root())?View.GONE:View.VISIBLE);
                 more.setOnClickListener(v -> menu(item));
                 String suffix=item.ext().replace(".","").toUpperCase(Locale.ROOT);
                 placeholder.setTextSize(item.group==4?12:21);
                 placeholder.setText(item.group==1?"▶":item.group==2?"♫":item.group==3?"▧":
                         suffix.length()>0&&suffix.length()<=6?suffix:"FILE");
+                if(item.directory){
+                    placeholder.setTextSize(22);placeholder.setText("▰");image.setImageDrawable(null);image.setTag(null);return;
+                }
                 String tag=item.key;
                 Bitmap found=cache.get(tag);
                 image.setImageBitmap(found);
                 image.setTag(tag);
-                if (found != null) return;
+                if(found!=null||item.group==4)return;
                 Context context=a.getApplicationContext();
                 java.lang.ref.WeakReference<ImageView> target=new java.lang.ref.WeakReference<>(image);
                 thumbs.execute(() -> {
@@ -420,19 +657,43 @@ public final class LibraryView {
                     i.setClipData(ClipData.newRawUri(item.name,item.uri));
                 } else i=new Intent(Intent.ACTION_VIEW).setDataAndType(item.uri,item.mime);
                 i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                a.startActivity(share ? Intent.createChooser(i,"Share export") : i);
+                Intent picker=Intent.createChooser(i,share?"Share file":"Open with");
+                if(!share)picker.putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS,new ComponentName[]{a.getComponentName()});
+                a.startActivity(picker);
+                if(!share)FileHistory.note(a,item.json);
             } catch (ActivityNotFoundException ex) { a.toast("No app is installed for this file type."); }
-            catch (Exception ex) { a.toast("Cannot access this export. It may have moved."); }
+            catch (Exception ex) { a.toast("Cannot access this file. It may have moved."); }
         }
 
+        boolean referencesTree(String tree){
+            for(var store:List.of(recent,saved))for(Object raw:store.getAll().values()){
+                try{if(new JSONObject(raw.toString()).getString("uri").startsWith(tree+"/"))return true;}
+                catch(Exception ignored){}
+            }
+            return false;
+        }
         void menu(Item item) {
-            String[] options={"Open","Share","File info","Rename","Delete file","Remove from history"};
+            if(item.directory){
+                if(!item.local&&root())new AlertDialog.Builder(a).setTitle("Remove folder shortcut?")
+                    .setMessage("Files in this folder will stay on your device.")
+                    .setPositiveButton("Remove",(d,i)->{
+                        folders.edit().remove(item.tree).apply();
+                        if(!item.tree.equals(a.prefs.getString("tree",""))&&!referencesTree(item.tree))try{
+                            a.getContentResolver().releasePersistableUriPermission(Uri.parse(item.tree),Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        }catch(Exception ignored){}
+                    }).setNegativeButton("Cancel",null).show();
+                return;
+            }
+            final int section=tab;
+            String[] options=section==EXPORTS?new String[]{"Open with…","Share","File info","Rename","Delete file","Remove from history"}:
+                section==RECENT?new String[]{"Open with…","Share","File info","Remove from Recent"}:
+                new String[]{"Open with…","Share","File info"};
             new AlertDialog.Builder(a).setTitle(item.name).setItems(options,(d,i) -> {
                 switch(i) {
                     case 0: open(item,false); break;
                     case 1: open(item,true); break;
                     case 2: info(item); break;
-                    case 3: rename(item); break;
+                    case 3: if(section==RECENT)FileHistory.remove(a,item.uri);else rename(item); break;
                     case 4: confirmDelete(item,true); break;
                     case 5: confirmDelete(item,false); break;
                 }
@@ -440,7 +701,9 @@ public final class LibraryView {
         }
 
         void info(Item item) {
-            String directory = item.tree.isEmpty() ? DIR : DocumentsContract.getTreeDocumentId(Uri.parse(item.tree));
+            String directory = item.local?new File(item.uri.getLastPathSegment()).getParent():
+                !item.tree.isEmpty()?DocumentsContract.getTreeDocumentId(Uri.parse(item.tree)):
+                (tab==EXPORTS || item.json.has("details"))?DIR:item.uri.getAuthority();
             String body = item.size(a) + "  ·  " + item.mime + "\n"
                     + DateFormat.getDateTimeInstance(DateFormat.MEDIUM,DateFormat.SHORT).format(new Date(item.time))
                     + "\n\n" + item.json.optString("details","") + "\n\nFolder\n" + directory;
@@ -488,6 +751,7 @@ public final class LibraryView {
                         JSONObject updated=new JSONObject(item.json.toString())
                                 .put("uri",uri.toString()).put("name",displayName(cr,uri,next));
                         saved.edit().putString(item.key,updated.toString()).apply();
+                        FileHistory.remove(a,item.uri);FileHistory.note(a,updated);
                         message("File renamed");
                     } catch (Exception ex) { message("Could not rename the file. Check access to the folder."); }
                 });
@@ -502,6 +766,7 @@ public final class LibraryView {
                         try {
                             if (file && !deleteFile(a.getContentResolver(),item.uri,!item.tree.isEmpty())) throw new IOException();
                             saved.edit().remove(item.key).apply();
+                            if(file)FileHistory.remove(a,item.uri);
                             cache.remove(item.key);
                             message(file ? "File deleted" : "Removed from history");
                         } catch (Exception ex) { message("Could not delete the file. Check folder access or remove it from history."); }

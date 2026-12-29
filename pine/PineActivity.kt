@@ -40,6 +40,7 @@ class PineActivity : Activity() {
     private var generation=0
     private var selected:Utility?=null
     private val uris=mutableListOf<Uri>()
+    private var textSource:Uri?=null
     private val readFields=mutableMapOf<String,()->String>()
     private val edits=mutableMapOf<String,EditText>()
     private val outputs=mutableListOf<PineFile>()
@@ -102,6 +103,7 @@ class PineActivity : Activity() {
             val tool=PineCatalog.tools.getOrNull(position)
             if(tool==null){notice("Choose a Pine tool from Home.");finish();return}
             editor(tool)
+            restoreInputs(tool,saved)
         } catch(e:RuntimeException) {
             android.util.Log.e("Prism","Pine editor could not open",e)
             notice("This tool could not open. Other tools are still available.");finish()
@@ -113,6 +115,30 @@ class PineActivity : Activity() {
     override fun onSaveInstanceState(state:Bundle) {
         super.onSaveInstanceState(state)
         selected?.let{state.putInt("screen",PineCatalog.tools.indexOf(it))}
+        // Persist references, not the user's document bytes. An empty list after
+        // removing a source must take precedence over the original launch URI.
+        state.putParcelableArrayList("sources",ArrayList(uris))
+        state.putParcelable("textSource",textSource)
+        reduce?.let{state.putBoolean("fit",it.isChecked)}
+    }
+    private fun restoreInputs(tool:Utility,saved:Bundle?) {
+        if(saved?.containsKey("sources")==true) {
+            reduce?.isChecked=saved.getBoolean("fit",true)
+            uris.addAll(saved.getParcelableArrayList<Uri>("sources").orEmpty().take(tool.files))
+            if(uris.isNotEmpty())displaySources()
+            saved.getParcelable<Uri>("textSource")?.let{loadText(it)}
+            return
+        }
+        val source=intent.data?.takeIf{it.scheme=="content"}?:return
+        val name=intent.getStringExtra("inputName")?:source.lastPathSegment.orEmpty()
+        if(!PineInputs.accepts(tool,name,intent.type.orEmpty())){
+            notice("Choose a compatible file for this tool.")
+            return
+        }
+        if(tool.files>0){
+            uris.add(source)
+            displaySources()
+        } else loadText(source)
     }
     override fun onBackPressed() {
         hideKeys();finish()
@@ -258,34 +284,55 @@ class PineActivity : Activity() {
             addCategory(Intent.CATEGORY_OPENABLE)
             type=if(tool?.image==true)"image/*" else "*/*"
             putExtra(Intent.EXTRA_ALLOW_MULTIPLE, (tool?.files?:0)>1)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
         }
         try {startActivityForResult(i,if(tool==null)25 else 26)}
         catch (e:ActivityNotFoundException){notice("No Android file picker available.")}
     }
     override fun onActivityResult(code:Int,result:Int,data:Intent?) {
         super.onActivityResult(code,result,data)
-        if(result!=RESULT_OK || data==null)return
+        if(result!=RESULT_OK || data==null || code !in 25..26)return
         val tool=selected?:return
         val items=mutableListOf<Uri>()
         data.clipData?.let {clip->for(i in 0 until clip.itemCount)clip.getItemAt(i).uri?.let(items::add)}
         if(items.isEmpty())data.data?.let(items::add)
+        items.removeAll{it.scheme!="content"}
         if(items.isEmpty())return
-        if(code==25){
-            work {
-                val f=read(items.first(),false,false,256000)
-                val text=try {
-                    f.document.bytes.decodeToString(throwOnInvalidSequence=true)
-                } finally {f.discard()}
-                require(text.length<=64000){"Select a UTF-8 file with up to 64,000 characters."}
-                val deliver:()->Unit={edits["input"]?.setText(text)}
-                deliver
+        if(code==25){loadText(items.first(),remember=true);return}
+        val count=if(tool.files==1)items.size else uris.size+items.size
+        if(count>tool.files){notice("Select up to "+tool.files+" files.");return}
+        if(tool.files==1)uris.clear()
+        uris.addAll(items)
+        items.forEach(::rememberInput)
+        clearOutputs()
+        displaySources()
+    }
+    private fun rememberInput(uri:Uri){
+        try {
+            contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (_:SecurityException) {
+            // Some providers grant access only while this task is open.
+        }
+        FileHistory.record(this,uri)
+    }
+    private fun loadText(uri:Uri,remember:Boolean=false) {
+        val input=edits["input"]?:return
+        val previous=input.text.toString()
+        textSource=uri
+        work {
+            val f=read(uri,false,false,PineInputs.MAX_TEXT_BYTES)
+            val text=try {
+                f.document.bytes.decodeToString(throwOnInvalidSequence=true).removePrefix("\uFEFF")
+            } finally {f.discard()}
+            require(text.length<=AssistantLocalUtilities.MAX_INPUT){"Select a UTF-8 file with up to 64,000 characters."}
+            val deliver:()->Unit={
+                if(input.text.toString()==previous){
+                    clearOutputs()
+                    input.setText(text)
+                    if(remember)rememberInput(uri)
+                } else notice("Your input changed while loading. Load the file again to replace it.")
             }
-        }else if(code==26){
-            if(tool.files==1)uris.clear()
-            if(uris.size+items.size>tool.files){notice("Select up to "+tool.files+" files.");return}
-            uris.addAll(items)
-            displaySources()
+            deliver
         }
     }
     private fun name(uri:Uri):String {
@@ -299,7 +346,8 @@ class PineActivity : Activity() {
         for((index,uri) in uris.withIndex()){
             files.gap(8)
             val line=row().apply{background=round(panel,14);pad(9,6)}
-            val text=label("File "+(index+1),14)
+            val supplied=if(uri==intent.data)intent.getStringExtra("inputName") else null
+            val text=label(if(supplied.isNullOrBlank())"File ${index+1}" else "${index+1}. $supplied",14)
             line.grow(text)
             if(index>0)line.addView(button("↑"){
                 java.util.Collections.swap(uris,index,index-1);displaySources()
@@ -307,7 +355,7 @@ class PineActivity : Activity() {
             line.gap(5)
             line.addView(button("×"){uris.removeAt(index);displaySources()}.apply{contentDescription="Remove file"})
             files.addView(line)
-            worker.submit {val title=name(uri);runOnUiThread{text.text="${index+1}. $title"}}
+            if(supplied.isNullOrBlank()) worker.submit {val title=name(uri);runOnUiThread{text.text="${index+1}. $title"}}
         }
     }
     private fun read(uri:Uri,image:Boolean,fit:Boolean,limit:Int=MAX_PINE_FILE):PineFile{

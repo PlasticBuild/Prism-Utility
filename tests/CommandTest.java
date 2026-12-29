@@ -40,6 +40,14 @@ public final class CommandTest {
             String duration=new String(check.getInputStream().readAllBytes()).trim();
             if(check.waitFor()!=0) throw new Exception("Probe failed");
             if(expected>0 && Math.abs(Double.parseDouble(duration)-expected)>0.28) throw new Exception("Expected "+expected+" seconds, found "+duration);
+            if("av1".equals(p.get("vcodec"))||"av1".equals(files.get(0).vcodec)){
+                Process inspect=new ProcessBuilder("ffprobe","-v","error","-select_streams","v:0","-show_entries",
+                        "stream=codec_name,pix_fmt","-of","csv=p=0",out).start();
+                String actual=new String(inspect.getInputStream().readAllBytes()).trim();
+                String want=p.get("vcodec")+","+("true".equals(p.get("tenbit"))?"yuv420p10le":"yuv420p");
+                if(inspect.waitFor()!=0 || !actual.equals(want)) throw new Exception("Expected "+want+", found "+actual);
+                run(List.of("ffmpeg","-v","error","-xerror","-i",out,"-map","0:V:0","-f","null","-"));
+            }
             if(p.containsKey("rotate") && !p.containsKey("width") && files.size()==1) {
                 double rad=Math.toRadians(Double.parseDouble(p.get("rotate"))%360);
                 double cos=Math.abs(Math.cos(rad)),sin=Math.abs(Math.sin(rad));
@@ -79,6 +87,13 @@ public final class CommandTest {
         test(List.of(other),"convert","mp4",2,"externalAudio="+main.path);
         test(one,"convert","mp4",2,"vcodec=hevc","tenbit=true");
         test(one,"convert","mp4",2,"vcodec=av1","tenbit=true");
+        Input av1=source("input-av1.mp4",true,320,240);
+        av1.vcodec="av1";
+        Files.copy(Path.of("out.mp4"),Path.of(av1.path),StandardCopyOption.REPLACE_EXISTING);
+        test(List.of(av1),"convert","mp4",2,"vcodec=h264");
+        test(one,"convert","mp4",2,"vcodec=av1","preset=faster");
+        test(one,"convert","mkv",2,"vcodec=av1","vbitrate=280");
+        test(one,"convert","webm",2,"vcodec=av1","tenbit=true","crf=35");
         for(String f:"3gp avi f4v flv m4v mkv mov mp4 mpeg mpg webm wmv asf m2ts ogv mts ts vob".split(" ")) test(one,"convert",f,2);
         for(String f:"mp3 m4a aac ogg opus wav flac alac ac3 eac3 wma mp2 aiff dts spx wv mka asf m4b".split(" ")) test(one,"audio",f,2);
         for(String target:"pal_vcd film_svcd ntsc_dvd".split(" ")) test(one,"convert","mpg",2,"vcodec="+target);

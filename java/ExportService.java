@@ -226,7 +226,8 @@ public final class ExportService extends Service {
         long target=targetMiB>0?Math.max(1,Math.round(targetMiB*1024)):0;
         boolean copy=plain&&target==0&&tool.equals("convert")&&!any(p,"width height tenbit hdr quality vbitrate")&&
             (requested.equals("auto")||requested.equals("copy")||requested.equals(in.vcodec))&&
-            (f.equals("mkv")||f.matches("mp4|mov|m4v")&&in.vcodec.matches("h264|hevc|av1|mpeg4")&&(mute||!in.hasAudio||"aac".equals(in.acodec))||
+            (f.equals("mkv")||f.matches("mp4|mov|m4v")&&in.vcodec.matches("h264|hevc|av1|mpeg4")&&
+            !(f.equals("mov")&&"av1".equals(in.vcodec))&&(mute||!in.hasAudio||"aac".equals(in.acodec))||
             f.equals("webm")&&in.vcodec.matches("vp8|vp9|av1")&&(mute||!in.hasAudio||in.acodec.matches("opus|vorbis")));
         boolean depth=any(p,"hdr tenbit")||in.hdr&&!preview;
         String vc=requested;
@@ -256,7 +257,7 @@ public final class ExportService extends Service {
         p.put("threads",""+plan[2]);p.putIfAbsent("crf",""+(plan[3]+(quality==4?-3:quality==0?4:0)));
         if(target>0)p.put("vbitrate",""+plan[1]);
         if(plan[0]==2){
-            route="Hardware  ·  "+vc.toUpperCase(Locale.US)+"  ·  GPU";
+            route="Hardware  ·  "+vc.toUpperCase(Locale.US)+"  ·  MediaCodec";
             int rate=n(p,"vbitrate",Math.max(64,(int)(plan[1]*(quality==0?.65:quality==4?1.2:1))));
             try{
                 Hardware.run(in.path,dest.getPath(),vc,w,h,fps,rate,mute,()->cancel,report);
@@ -264,9 +265,13 @@ public final class ExportService extends Service {
                 if(dest.length()>0&&(target==0||dest.length()<=target*1024))return;
             }catch(Exception e){check();android.util.Log.w("Prism","Switching to software",e);}
             dest.delete();
+            // The hardware route budgets fewer threads than a CPU encoder.
+            if("av1".equals(vc)&&mode!=1)p.put("threads",w*(long)h>=2560L*1440||fps>=60?"6":"4");
         }
         if(sameAudio&&target>0)p.put("acodec","copy");
         route=plan[0]==1?"Stream copy":plan[0]==2?"Software fallback":"FFmpeg  ·  "+plan[2]+" threads";
+        if(!preview&&!aud&&"av1".equals(vc))
+            route=plan[0]==1?"AV1  ·  Stream copy":av1Route(p,plan[0]==2);
         int blocks=tool.equals("reverse")&&!preview?Commands.reverseBlocks(in):1;
         if(blocks==1){
             if(plan[0]==1){
@@ -283,6 +288,7 @@ public final class ExportService extends Service {
                     dest.delete();
                     route="Software fallback";
                     p.put("threads",mode==1?"2":"4");
+                    if("av1".equals(vc))route=av1Route(p,true);
                 }
             }
             ff(Commands.build(tool,ins,p,dest.getPath()),length,report);
@@ -315,6 +321,10 @@ public final class ExportService extends Service {
             }
             ff(new String[]{"-y","-f","concat","-safe","1","-protocol_whitelist","file,pipe,crypto,data,concat,subfile,saf","-i",list.getPath(),"-c","copy",dest.getPath()},length,x->report.accept(.96+.04*x));
         }
+    }
+    private static String av1Route(Map<String,String> p,boolean fallback){
+        return "AV1  ·  "+(any(p,"hdr tenbit")?"10-bit":"8-bit")+"  ·  libaom  ·  "+
+            p.get("threads")+" threads"+(fallback?"  ·  Software fallback":"");
     }
     static void ff(String[] args,double duration,DoubleConsumer progress)throws Exception{
         check();CountDownLatch done=new CountDownLatch(1);

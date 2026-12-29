@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Run on a disposable CI emulator only.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+[[ "${GITHUB_ACTIONS:-}" == true && "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
+adb shell wm size 480x800
+adb shell wm density 160
+adb install -r --no-incremental out/x86_64/Prism-Utility-*.apk
+adb install -r -t out/page-tests/PagesTest.apk
+adb shell appops set --uid com.plasticbuild.prism MANAGE_EXTERNAL_STORAGE allow
+mkdir -p out/samples
+(cd out/samples && python3 - <<'PY'
+import pymupdf, imageio_ffmpeg, subprocess
+from PIL import Image
+from pathlib import Path
+Image.new("RGB",(100,60),(25,130,180)).save("prism-sample.png")
+Path("prism-sample.txt").write_text("Prism sample text")
+doc=pymupdf.open()
+for i in range(3):
+    page=doc.new_page(width=260,height=336)
+    page.insert_text((25,50),"Page %d"%(i+1))
+doc.save("prism-sample.pdf")
+ff=[imageio_ffmpeg.get_ffmpeg_exe(),'-loglevel','error','-y','-f','lavfi','-i','sine=duration=1:sample_rate=48000']
+subprocess.run(ff+['prism-sample.wav'],check=True)
+subprocess.run(ff+['-f','lavfi','-i','testsrc2=s=192x108:r=8:d=1','-c:v','libx264','-c:a','aac','prism-sample.mp4'],check=True)
+PY
+)
+adb shell mkdir -p /sdcard/Download
+adb push out/samples/* /sdcard/Download/
+failed=0
+adb shell am instrument -w com.plasticbuild.prism.pages/.PagesTest | tee out/pages.log || failed=1
+grep -q 'PASS: all five' out/pages.log || failed=1
+for mode in files av1 pine pdf wide;do
+    if [[ "$mode" == wide ]];then adb shell wm size 1200x900; sleep 2;fi
+    echo "Running $mode"
+    timeout 205 adb shell am instrument -w -e mode "$mode" com.plasticbuild.prism.pages/.FilesTest | tee "out/$mode.log" || failed=1
+    if ! grep -q "PASS: mode $mode" "out/$mode.log";then
+        failed=1
+        adb logcat -d -s AndroidRuntime:E chromium:E | tail -40 || true
+    fi
+done
+exit "$failed"

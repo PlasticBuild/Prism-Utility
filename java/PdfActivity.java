@@ -17,6 +17,7 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.zip.GZIPInputStream;
 
 /** One private, offline PDF workspace. No document is served by the asset router. */
@@ -26,6 +27,9 @@ public final class PdfActivity extends Activity {
     private static final long MAX=512L*1024*1024;
     private final ExecutorService io=Executors.newSingleThreadExecutor();
     private final String nonce=UUID.randomUUID().toString();
+    private final String inputUrl=ROOT+"open/"+UUID.randomUUID();
+    private final AtomicReference<Uri> selectedInput=new AtomicReference<>();
+    private String inputPage;
     private final Receiver receiver=new Receiver();
     private final ArrayDeque<Pending> outputs=new ArrayDeque<>();
     private volatile boolean closed;
@@ -35,6 +39,7 @@ public final class PdfActivity extends Activity {
     private TextView title;
     private ProgressBar loading;
     private ValueCallback<Uri[]> picker;
+    private boolean rememberSelection;
     private File work;
     private AlertDialog prompt,copyPrompt;
 
@@ -90,6 +95,10 @@ public final class PdfActivity extends Activity {
             if(path.startsWith(PREFIX))path=path.substring(PREFIX.length());
             if(!path.matches("[a-zA-Z0-9_-]+(?:[.]html)?"))path="index.html";
             if(!path.endsWith(".html"))path+=".html";
+            Uri uri=getIntent().getData();
+            if(uri!=null&&"content".equals(uri.getScheme())
+                    &&PdfInputs.accepts(path,getIntent().getStringExtra("inputName"),getIntent().getType()))
+                inputPage=ROOT+path;
             web.loadUrl(ROOT+path);
         }catch(RuntimeException ex){
             tell("Update Android System WebView to use the offline PDF tools.");
@@ -133,6 +142,10 @@ public final class PdfActivity extends Activity {
             @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){
                 if(closed||!local(r.getUrl())||!("GET".equals(r.getMethod())||"HEAD".equals(r.getMethod())))
                     return error(403);
+                if(inputUrl.equals(r.getUrl().toString())){
+                    if(r.isForMainFrame()||!"GET".equals(r.getMethod()))return error(403);
+                    return openSelectedInput();
+                }
                 return serve(r.getUrl(),"HEAD".equals(r.getMethod()));
             }
             @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest req){
@@ -147,6 +160,8 @@ public final class PdfActivity extends Activity {
                 return true;
             }
             @Override public void onPageStarted(WebView v,String url,Bitmap image){
+                selectedInput.set(null);
+                if(!url.equals(inputPage))inputPage=null;
                 loading.setVisibility(View.VISIBLE);
                 loading.setProgress(0);
                 receiver.reset();
@@ -154,6 +169,10 @@ public final class PdfActivity extends Activity {
             @Override public void onPageFinished(WebView v,String url){
                 loading.setVisibility(View.INVISIBLE);
                 if(local(Uri.parse(url)))v.evaluateJavascript("if(window.__prismReady)window.__prismReady()",null);
+                if(url.equals(inputPage)&&url.equals(v.getUrl())&&!closed){
+                    inputPage=null;
+                    loadSelectedInput(v,url);
+                }
             }
             @Override public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail detail){
                 tell("The document workspace closed. Try a smaller file or fewer pages.");
@@ -169,12 +188,16 @@ public final class PdfActivity extends Activity {
             @Override public boolean onShowFileChooser(WebView v,ValueCallback<Uri[]> callback,FileChooserParams params){
                 if(picker!=null)picker.onReceiveValue(null);
                 picker=callback;
+                rememberSelection=true;
                 try{
                     Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                             .setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE,params.getMode()==FileChooserParams.MODE_OPEN_MULTIPLE);
                     LinkedHashSet<String> types=new LinkedHashSet<>();
                     for(String spec:params.getAcceptTypes())for(String part:spec.split(",")){
                         String value=part.trim().toLowerCase(Locale.ROOT);
+                        // Don't keep access to a signing key after its picker session.
+                        if(value.matches("[.](p12|pfx|pem|crt|cer|der)")||value.contains("pkcs12"))
+                            rememberSelection=false;
                         if(value.startsWith("."))value=MimeTypeMap.getSingleton().getMimeTypeFromExtension(value.substring(1));
                         if(value!=null&&value.matches("[a-z0-9*+.-]+/[a-z0-9*+._-]+"))types.add(value);
                     }
@@ -203,8 +226,101 @@ public final class PdfActivity extends Activity {
         if(clip!=null)for(int i=0;i<clip.getItemCount()&&selected.size()<=32;i++)selected.add(clip.getItemAt(i).getUri());
         if(selected.isEmpty()||selected.size()>32){tell("Select between 1 and 32 documents.");cb.onReceiveValue(null);return;}
         for(Uri u:selected)if(u==null||!"content".equals(u.getScheme())){cb.onReceiveValue(null);return;}
+        if(rememberSelection)for(Uri u:selected){
+            try{getContentResolver().takePersistableUriPermission(u,Intent.FLAG_GRANT_READ_URI_PERMISSION);}
+            catch(SecurityException ignored){}
+            FileHistory.record(this,u);
+        }
         cb.onReceiveValue(selected.toArray(new Uri[0]));
     }
+
+    // One opaque, single-use stream for the chosen file. JavaScript never sees
+    // its content URI and cannot select any other path on the phone.
+    private WebResourceResponse openSelectedInput(){
+        Uri uri=selectedInput.getAndSet(null);
+        if(uri==null||closed)return error(403);
+        try{
+            InputStream data=getContentResolver().openInputStream(uri);
+            if(data==null)return error(404);
+            return new WebResourceResponse("application/octet-stream",null,200,"OK",headers(),data);
+        }catch(IOException|RuntimeException ex){return error(404);}
+    }
+    private void loadSelectedInput(WebView view,String page){
+        Intent i=getIntent();
+        String name=i.getStringExtra("inputName"),type=i.getType();
+        JSONArray args=new JSONArray().put(page).put(inputUrl)
+                .put(PdfInputs.inputName(name,type)).put(PdfInputs.inputType(name,type))
+                .put(PdfInputs.node(name,type));
+        selectedInput.set(i.getData());
+        view.evaluateJavascript(OPEN_INPUT+"("+args+");true;",null);
+    }
+    private static final String OPEN_INPUT="""
+        (async ([page,source,name,type,node])=>{
+          if(location.href!==page||window!==window.top)return;
+          const note=document.createElement('div');
+          note.setAttribute('role','status');
+          note.style.cssText='padding:10px 16px;background:#312b48;color:#eee8ff;overflow-wrap:anywhere';
+          note.textContent='Opening '+name+'…';
+          document.body.prepend(note);
+          try {
+            const route=location.pathname.slice(1,-5);
+            const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+            const find=async selector=>{
+              for(let n=0;n<100;n++){
+                const el=document.querySelector(selector);
+                if(el)return el;
+                await wait(100);
+              }
+              throw Error('Missing input');
+            };
+            const res=await fetch(source,{cache:'no-store',credentials:'omit',redirect:'error'});
+            if(!res.ok)throw Error('Unable to open file');
+            const blob=await res.blob();
+            if(!blob.size)throw Error('Empty file');
+            const file=new File([blob],name,{type});
+            if(route==='markdown-to-pdf'){
+              const field=await find('#mdTextarea');
+              field.value=await file.text();
+              field.dispatchEvent(new Event('input',{bubbles:true}));
+            }else{
+              let input;
+              if(route==='pdf-workflow'){
+                // Create an input node without replacing or running the user's graph.
+                (await find('.toolbox-node-item[data-type="'+node+'"]')).click();
+                const box=await find('#rete-container wf-node');
+                await wait(150);
+                const fire=(target,event)=>target.dispatchEvent(new PointerEvent(event,{
+                  bubbles:true,view:window,pointerId:1,pointerType:'mouse',isPrimary:true,button:0,
+                  buttons:event==='pointerdown'?1:0,clientX:80,clientY:100}));
+                fire(box,'pointerdown');await wait(100);fire(box,'pointerup');box.click();
+                input=await find('#settings-sidebar input[type=file]');
+              }else{
+                const id=({'pdf-multi-tool':'pdf-file-input','overlay-pdf':'base-file-input',
+                  'compare-pdfs':'file-input-1','add-stamps':'pdfFile','form-creator':'pdfFileInput',
+                  'json-to-pdf':'jsonFiles','pdf-to-json':'pdfFiles'})[route]||'file-input';
+                input=await find('#'+id+'[type=file]');
+              }
+              const setFiles=files=>{
+                const transfer=new DataTransfer();
+                for(const f of files)transfer.items.add(f);
+                input.files=transfer.files;
+              };
+              setFiles([file]);
+              input.dispatchEvent(new Event('change',{bubbles:true}));
+              if(route==='alternate-merge'){
+                // This editor resets the list at each selection, unlike Merge PDF.
+                input.addEventListener('change',()=>{
+                  if(document.querySelector('#file-display-area button')&&input.files.length)
+                    setFiles([file,...input.files]);
+                },{capture:true,once:true});
+              }
+            }
+            note.remove();
+          }catch(error){
+            note.textContent='Could not open '+name+'. Select the file again in this tool.';
+          }
+        })
+        """;
 
     private static String read(InputStream src)throws IOException{
         try(InputStream in=src;ByteArrayOutputStream bytes=new ByteArrayOutputStream()){

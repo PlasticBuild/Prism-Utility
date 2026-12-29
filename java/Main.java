@@ -42,6 +42,13 @@ public class Main extends Activity {
     int generation;
     int catalogTab=Dashboard.VIDEO,settingsOrigin;
     Dashboard dashboard;
+    LibraryView.Browser browser;
+    AlertDialog fileDialog;
+    final Bundle fileState=new Bundle();
+    boolean fromFiles;
+    void exports(){
+        fileState.putInt("tab",2);fileState.remove("query");fileState.remove("kind");fileState.remove("pos");go(1);
+    }
     final Bundle catalogPositions=new Bundle();
     String homeQuery="";
     boolean sawPreview;
@@ -85,6 +92,8 @@ public class Main extends Activity {
     @Override public void onCreate(Bundle b){
         super.onCreate(b);updates=new Updates(this);prefs=getSharedPreferences("settings",0);getWindow().setDecorFitsSystemWindows(false);
         if(b!=null){
+            Bundle files=b.getBundle("files");if(files!=null)fileState.putAll(files);
+            fromFiles=b.getBoolean("fromFiles");
             catalogTab=Math.max(Dashboard.VIDEO,Math.min(Dashboard.PINE,b.getInt("catalogTab")));
             settingsOrigin=b.getInt("settingsOrigin")==1?1:0;
             Bundle positions=b.getBundle("catalogPositions");if(positions!=null)catalogPositions.putAll(positions);
@@ -96,26 +105,28 @@ public class Main extends Activity {
     @Override protected void onSaveInstanceState(Bundle b){
         super.onSaveInstanceState(b);
         if(dashboard!=null)dashboard.rememberPosition();
+        if(browser!=null)browser.remember();
+        b.putBundle("files",new Bundle(fileState));b.putBoolean("fromFiles",fromFiles);
         b.putInt("catalogTab",catalogTab);b.putInt("settingsOrigin",settingsOrigin);
         b.putBundle("catalogPositions",new Bundle(catalogPositions));b.putString("homeQuery",homeQuery);
         b.putInt("page",page);b.putString("tool",tool);b.putString("key",pickKey);b.putStringArrayList("sources",sources);b.putString("opts",new JSONObject(opts).toString());b.putBoolean("expanded",expanded);b.putString("section",section);
     }
     @Override public void onConfigurationChanged(Configuration c){super.onConfigurationChanged(c);draw(true);}
-    @Override protected void onResume(){super.onResume();updates.onResume();}
+    @Override protected void onResume(){super.onResume();updates.onResume();if(browser!=null)browser.resume();}
     @Override protected void onPause(){updates.onPause();super.onPause();}
-    @Override protected void onDestroy(){updates.close();generation++;workers.shutdownNow();ui.removeCallbacksAndMessages(null);super.onDestroy();}
+    @Override protected void onDestroy(){if(fileDialog!=null)fileDialog.dismiss();updates.close();generation++;workers.shutdownNow();ui.removeCallbacksAndMessages(null);super.onDestroy();}
     @Override protected void onNewIntent(Intent i){super.onNewIntent(i);incoming(i);}
     void incoming(Intent i){
-        if("progress".equals(i.getAction())){if(running||!status.isEmpty())go(4);else go(1);return;}
+        if("progress".equals(i.getAction())){if(running||!status.isEmpty())go(4);else exports();return;}
         if(!Arrays.asList(Intent.ACTION_SEND,Intent.ACTION_VIEW,Intent.ACTION_SEND_MULTIPLE).contains(i.getAction()))return;
         ArrayList<Uri> files=new ArrayList<>();
         try{if(i.getData()!=null)files.add(i.getData());else if(Intent.ACTION_SEND_MULTIPLE.equals(i.getAction()))files.addAll(i.getParcelableArrayListExtra(Intent.EXTRA_STREAM));
             else {Uri u=i.getParcelableExtra(Intent.EXTRA_STREAM);if(u!=null)files.add(u);}}catch(Exception ignored){}
         ArrayList<String> paths=new ArrayList<>();
-        for(Uri u:files)if(u!=null&&"content".equals(u.getScheme()))paths.add(u.toString());
+        for(Uri u:files)if(u!=null&&"content".equals(u.getScheme())&&!SharedFiles.AUTHORITY.equals(u.getAuthority()))paths.add(u.toString());
         if(paths.isEmpty())return;
         boolean song=i.getType()!=null&&i.getType().startsWith("audio/");
-        choose("Open with",Arrays.copyOfRange(labels,song?8:0,song?11:8),k->{reset(tools[k+(song?8:0)]);sources.addAll(paths);go(3);});
+        choose("Open with",Arrays.copyOfRange(labels,song?8:0,song?11:8),k->{reset(tools[k+(song?8:0)]);sources.addAll(paths);for(String path:paths)FileHistory.record(this,Uri.parse(path));go(3);});
     }
     void go(int p){
         if(p==2&&page<2)settingsOrigin=page;
@@ -132,7 +143,9 @@ public class Main extends Activity {
     }
     void home(){go(0);}
     @Override public void onBackPressed(){
-        if(page==2)go(settingsOrigin);
+        if(page==1&&browser!=null&&browser.back())return;
+        if(page==3&&fromFiles){fromFiles=false;go(1);}
+        else if(page==2)go(settingsOrigin);
         else if(page==4&&!running&&!sources.isEmpty())go(3);
         else if(page!=0)home();
         else if(!homeQuery.isEmpty()&&dashboard!=null)dashboard.clearSearch();
@@ -141,6 +154,7 @@ public class Main extends Activity {
     }
     void refresh(){draw(true);}
     void draw(boolean keep){
+        if(browser!=null){browser.remember();browser=null;}
         if(dashboard!=null){dashboard.rememberPosition();dashboard=null;}
         int y=keep&&scroll!=null?scroll.getScrollY():0;int revision=++generation;
         wide=getResources().getConfiguration().screenWidthDp;pad=wide>=720?28:14;
@@ -155,10 +169,10 @@ public class Main extends Activity {
         TextView h=text(title,page<=1?30:21,ink,true);h.setLetterSpacing(-.03f);h.setAccessibilityHeading(true);head.addView(h,weight());
         if(page<2)head.addView(ico(13,"Settings",()->go(2)),dp(44),dp(44));
         if(page==3)head.addView(ico(12,"Presets",this::presets),dp(42),dp(42));
-        root.addView(head,F,W);
+        if(page!=1||getResources().getConfiguration().screenHeightDp>=480)root.addView(head,F,W);
         if(page!=4&&running){TextView t=button("Export in progress   ·   Open queue",false,()->go(4));root.addView(t,F,W);}
         if(page==0){scroll=null;dashboard=new Dashboard(this,h);flex(root,dashboard);}
-        else if(page==1){scroll=null;flex(root,LibraryView.create(this));}
+        else if(page==1){scroll=null;browser=new LibraryView.Browser(this);flex(root,browser.view());}
         else{
             scroll=new ScrollView(this);scroll.setClipToPadding(false);scroll.setFillViewport(false);
             body=box(false);body.setPadding(dp(pad),dp(2),dp(pad),dp(26));scroll.addView(body,F,W);flex(root,scroll);
@@ -169,7 +183,7 @@ public class Main extends Activity {
     }
     void title(String name){gap(body,13);TextView t=text(name,21,ink,true);t.setLetterSpacing(-.02f);body.addView(t);gap(body,10);}
     void hint(String name){TextView t=text(name,13,muted,false);t.setLineSpacing(dp(3),1);pad(t,3,6);body.addView(t,F,W);}
-    void reset(String t){tool=t;sources.clear();opts.clear();media.clear();thumbs.clear();failed.clear();defaults();section="";expanded=prefs.getBoolean("advanced",false);}
+    void reset(String t){fromFiles=false;tool=t;sources.clear();opts.clear();media.clear();thumbs.clear();failed.clear();defaults();section="";expanded=prefs.getBoolean("advanced",false);}
     void defaults(){opts.clear();opts.put("format",audio(tool)?"mp3":"mp4");opts.put("mode",prefs.getString("mode","0"));if(tool.equals("speed"))opts.put("speed","0.5");}
     void pick(String key){
         pickKey=key;
@@ -180,12 +194,15 @@ public class Main extends Activity {
         try{startActivityForResult(i,55);}catch(Exception e){toast("Open the Android Files app to enable document selection.");}
     }
     @Override protected void onActivityResult(int code,int ok,Intent data){
-        super.onActivityResult(code,ok,data);if(code!=55||ok!=RESULT_OK||data==null)return;
+        super.onActivityResult(code,ok,data);
+        if(browser!=null&&browser.result(code,ok,data))return;
+        if(code!=55||ok!=RESULT_OK||data==null)return;
         ArrayList<Uri> picks=new ArrayList<>();if(data.getClipData()!=null)for(int j=0;j<data.getClipData().getItemCount();j++)picks.add(data.getClipData().getItemAt(j).getUri());
         else if(data.getData()!=null)picks.add(data.getData());
         for(Uri u:picks){
             if(u==null||!"content".equals(u.getScheme()))continue;
             try{getContentResolver().takePersistableUriPermission(u,data.getFlags()&3);}catch(Exception ignored){}
+            if(!pickKey.equals("tree"))FileHistory.record(this,u);
             if(pickKey.equals("sources"))sources.add(u.toString());
             else if(pickKey.equals("tree"))prefs.edit().putString("tree",u.toString()).apply();
             else opts.put(pickKey,u.toString());
@@ -211,7 +228,16 @@ public class Main extends Activity {
     String val(String k,String def){return opts.getOrDefault(k,def);}
     void set(String k,String s){
         if(!s.isEmpty()&&!s.equals("auto"))opts.put(k,s);else opts.remove(k);
-        if(k.equals("format")){opts.remove("acodec");opts.remove("vcodec");opts.remove("tenbit");opts.remove("hdr");}
+        if(k.equals("format")){
+            opts.remove("acodec");
+            if(!("av1".equals(opts.get("vcodec"))&&s.matches("mp4|mkv|webm"))){
+                opts.remove("vcodec");opts.remove("tenbit");opts.remove("hdr");
+            }
+        }
+        if(k.equals("vcodec")&&!s.equals("av1")){
+            if("AV1".equals(opts.get("profile")))opts.remove("profile");
+            if(!s.matches("auto|hevc|vp9|prores")){opts.remove("tenbit");opts.remove("hdr");}
+        }
         if(k.matches("crf|vbitrate|target")&&!s.isEmpty())for(String other:new String[]{"crf","vbitrate","target"})if(!other.equals(k))opts.remove(other);
         if(k.equals("vbr"))opts.remove("abitrate");if(k.equals("abitrate"))opts.remove("vbr");
         if(k.matches("parts|segment")){opts.remove(k.equals("parts")?"segment":"parts");opts.remove("ranges");opts.remove("remove");}
@@ -260,7 +286,7 @@ public class Main extends Activity {
         row("Check for updates","GitHub",updates::check);
         hint("Checks GitHub for new stable releases when opened, at most once per day. Installation is optional.");
         title("Prism Utility");
-        hint("0.2.2  ·  PlasticBuild\nAll conversion and document processing runs locally. Internet access is for release checks and downloads.");
+        hint("0.3.0  ·  PlasticBuild\nAll conversion and document processing runs locally. Internet access is for release checks and downloads.");
         row("Open source","Credits",()->info("Credits","Prism Utility • PlasticBuild\nRust planner and Android MediaCodec\nFFmpegKit Maintained 8.1.9 full GPL\nRipple AI Build 84 • document workspace and local utilities\nBentoPDF and VERT • see the PDF component credits\nGson and ZXing • Apache 2.0\nKotlin standard library • Apache 2.0"));
         row("PDF component credits","Licenses",()->startActivity(new Intent(this,PdfActivity.class).putExtra("path","ripple-credits.html")));
         row("Source code","GitHub",()->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/PlasticBuild/Prism-Utility")));}catch(Exception e){toast("github.com/PlasticBuild/Prism-Utility");}});
@@ -352,6 +378,10 @@ public class Main extends Activity {
         select("Format","format",aud?"mp3 m4a aac wav flac ogg opus alac ac3 eac3 wma amr asf lbc m4b mka spx wv mp2 aiff dts":formats());
         if(!aud){
             select("Video codec","vcodec",videoChoices());
+            if("av1".equals(opts.get("vcodec"))){
+                toggle("10-bit AV1","tenbit",false);
+                hint("AV1 can reduce file size. HDR sources use 10-bit AV1 automatically. Software encoding can take longer.");
+            }
             resolution();
             String[] qualities={"Low","Medium","Balanced","High","Ultra"};
             row("Quality",opts.containsKey("quality")?qualities[n(opts,"quality",2)]:tool.equals("compress")?"Medium":"Automatic",()->choose("Quality",qualities,i->set("quality",""+i)));
@@ -369,7 +399,7 @@ public class Main extends Activity {
                     field("Video bitrate","vbitrate","Kilobits per second"," kb/s");
                     field("Constant rate factor","crf","Lower values keep more detail","");
                     select("Encoder preset","preset","auto ultrafast superfast veryfast faster fast medium slow slower veryslow");
-                    toggle("10-bit output","tenbit",false);toggle("Keep HDR tags","hdr",false);
+                    if(!"av1".equals(opts.get("vcodec")))toggle("10-bit output","tenbit",false);toggle("Keep HDR tags","hdr",false);
                     hint("HEVC, VP9 and AV1 support 10-bit output. HDR needs a compatible source and player.");
                 });
                 group("Crop, rotate & flip",()->{
@@ -457,6 +487,7 @@ public class Main extends Activity {
     }
     String formats(){
         switch(val("profile","")){
+            case "AV1":return "mp4 mkv webm";
             case "YouTube":return "mp4 webm mov avi wmv flv";
             case "Facebook":return "mp4 mov webm avi wmv";
             case "Vimeo":return "mp4 mov webm wmv";
@@ -476,10 +507,17 @@ public class Main extends Activity {
             default:return "4320p 2160p 1440p 1200p 1080p 960p 720p 640p 540p 480p 360p 320p 240p 144p";
         }
     }
+    void av1Profile(){
+        for(String key:"acodec abitrate fps width height tenbit hdr".split(" "))opts.remove(key);
+        opts.put("profile","AV1");opts.put("format","mp4");opts.put("vcodec","av1");
+        if("4".equals(opts.get("mode")))opts.put("mode","0");
+    }
     void profile(){
-        String[] names={"Manual","YouTube","Facebook","Vimeo","Instagram","Likee","TikTok","Amazon","eBay"};
+        String[] names={"Manual","YouTube","Facebook","Vimeo","Instagram","Likee","TikTok","Amazon","eBay","AV1"};
         row("Profile",val("profile","Manual"),()->choose("Start with a profile",names,k->{
             if(k==0){opts.remove("profile");refresh();return;}
+            if("AV1".equals(names[k])){av1Profile();refresh();return;}
+            opts.remove("tenbit");opts.remove("hdr");
             opts.put("profile",names[k]);opts.put("format","mp4");opts.put("vcodec","h264high");opts.put("acodec","aac");
             opts.put("abitrate","192");opts.put("fps","30");opts.put("quality","3");opts.put("width",k==4||k==5||k==6?"1080":"1920");opts.put("height",k==4||k==5||k==6?"1920":"1080");refresh();
         }));
@@ -560,7 +598,7 @@ public class Main extends Activity {
                 Uri uri=Uri.fromFile(new File(previewPath));body.addView(button("Play sample",true,()->play(uri)),F,W);
                 if(!sawPreview){sawPreview=true;ui.post(()->{if(!isDestroyed()&&page==4&&hasWindowFocus())play(uri);});}
                 hint("Preview uses a short compatible encode. Final quality, codec and file size can differ.");
-            }else if(successes>0)body.addView(button("View files",true,()->go(1)),F,W);
+            }else if(successes>0)body.addView(button("View files",true,this::exports),F,W);
             gap(body,9);if(!sources.isEmpty())body.addView(button("Back to settings",false,()->go(3)),F,W);
             gap(body,9);body.addView(button("Done",false,()->{sources.clear();media.clear();thumbs.clear();home();}),F,W);
         }
