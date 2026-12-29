@@ -64,7 +64,18 @@ def annotation_date(source):
     return source.replace(key, key + 'if(typeof e!=="string")return "";')
 
 
+def worker_exports(source):
+    # The Android WebView can decline a module worker. The PDF.js inline
+    # fallback imports its named handler, while this bundle only sets a global.
+    if "globalThis.pdfjsWorker={WorkerMessageHandler:xb}" not in source:
+        raise ValueError("Unexpected PDF.js worker entry point")
+    return source + "\nexport { xb as WorkerMessageHandler };\n"
+
+
 PATCHES = {
+    "assets/pdf.worker-C317IdDw.js": (
+        "20fccdda6f1a48c6a563a42ea6d33d7e47dd50191ad6a2f51c8fb300fa966dec", worker_exports
+    ),
     **FORMAT_PATCHES,
     **WP_PATCHES,
     **PUB_PATCHES,
