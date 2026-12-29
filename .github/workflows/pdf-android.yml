@@ -15,9 +15,9 @@ jobs:
       matrix:
         include:
           - group: 0
-            tests: form-filler,sign-pdf,add-stamps,split-pdf,rotate-pdf,view-metadata,pdf-to-bmp,pdf-to-tiff,merge-pdf,organize-pdf,divide-pages,remove-blank-pages
+            tests: form-filler,sign-pdf,add-stamps,split-pdf,merge-pdf,pdf-to-tiff,wpd-to-pdf,wps-to-pdf,pub-to-pdf,vsd-to-pdf
           - group: 1
-            tests: pdf-to-tiff,pdf-to-bmp,pdf-to-jpg,pdf-to-png,pdf-to-webp,rasterize-pdf,table-of-contents,page-dimensions,sanitize-pdf,pdf-to-cbz,remove-annotations,form-filler
+            tests: page-dimensions,pdf-to-csv,pdf-to-markdown,prepare-pdf-for-ai,protect-pdf,change-permissions,ocr-pdf
     steps:
       - uses: actions/checkout@v4
         with:

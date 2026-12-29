@@ -332,6 +332,20 @@ public final class PdfActivity extends Activity {
     // Blob itself before the producer can revoke its object URL.
     // Newer PDF.js bundles use APIs missing from some Android System WebView releases.
     private static final String COMPAT="""
+        // Android WebView 124 has the URL constructor but lacks URL.parse.
+        // PDF.js needs both forms in the viewer and in its module workers.
+        if(typeof URL.parse!=='function')URL.parse=function(value,base){
+         try{return base===undefined?new URL(value):new URL(value,base);}catch(e){return null;}
+        };
+        if(typeof URL.canParse!=='function')URL.canParse=function(value,base){
+         return URL.parse(value,base)!==null;
+        };
+        for(const api of [globalThis.Response,globalThis.Request,globalThis.Blob]){
+         if(api&&api.prototype.arrayBuffer&&!api.prototype.bytes)
+          Object.defineProperty(api.prototype,'bytes',{value:async function(){
+           return new Uint8Array(await this.arrayBuffer());
+          },configurable:true,writable:true});
+        }
         if(!Uint8Array.prototype.toHex) Object.defineProperty(Uint8Array.prototype,'toHex',{value:function(){
           var s=''; for(var i=0;i<this.length;i++)s+=('0'+this[i].toString(16)).slice(-2); return s;
         },configurable:true,writable:true});

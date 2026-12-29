@@ -10,8 +10,11 @@ def check(data, key):
             if key in ("unlock-pdf","remove-restrictions"):
                 assert not doc.needs_pass and len(doc)==3
                 assert "Prism second sample 1" in doc[0].get_text()
-            if doc.needs_pass:
-                return "Password prompt"
+            if key in ("protect-pdf", "change-permissions"):
+                assert doc.needs_pass and doc.authenticate("testUser")
+                assert len(doc) == 3 and "Prism sample 1" in doc[0].get_text()
+            elif doc.needs_pass:
+                raise ValueError("Unexpected password prompt")
             assert doc.page_count > 0
             for page in doc:
                 page.get_pixmap(matrix=pdf.Matrix(0.25, 0.25))
@@ -59,6 +62,21 @@ def check(data, key):
                 if f.lower().endswith(".pdf"):
                     check(z.read(f),key)
         return "Archive checked"
+    if key in {"pdf-to-csv","pdf-to-markdown","page-dimensions","ocr-pdf","prepare-pdf-for-ai"}:
+        text = data.decode("utf-8-sig")
+        if key == "ocr-pdf":
+            assert "Prism sample 1" in text and "Prism sample 3" in text
+        if key == "pdf-to-csv":
+            assert "Apple,12" in text and "Orange,37" in text
+        if key == "pdf-to-markdown":
+            assert "Prism sample 3" in text and "|Apple|12|" in text
+        if key == "page-dimensions":
+            assert text.count("260.00,336.00") == 3
+        if key == "prepare-pdf-for-ai":
+            chunks = json.loads(text)
+            assert "Prism sample 1" in chunks[0]["text"]
+            assert chunks[0]["metadata"]["total_pages"] == 3
+        return "Text checked"
     if key=="pdf-to-text":
         assert b"Prism sample" in data
         return "Text checked"
@@ -99,4 +117,13 @@ else:
     assert opened==set(sys.argv[2].split(",")), "Not all tools opened"
     for key in opened & {"wpd-to-pdf","wps-to-pdf","pub-to-pdf","vsd-to-pdf"}:
         assert results.get(key)=="PDF reopened", key
+if len(sys.argv) > 2:
+    assert set(results) == opened
+    for key, status in results.items():
+        if key == "timestamp-pdf":
+            assert status == "notice"
+        elif key == "markdown-to-pdf":
+            assert "QA!print markdown-to-pdf true" in pathlib.Path(sys.argv[1]).read_text()
+        else:
+            assert status in ("PDF reopened","Archive checked","Text checked","On screen"), (key,status)
 assert not any(status in ("Check failed","fail","timeout","running") for status in results.values())

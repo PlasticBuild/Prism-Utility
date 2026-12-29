@@ -102,7 +102,8 @@ window.prismInteractive = async function(tool) {
       (await find('#process-btn')).click();
     }else{
       (await find('li[title=Stamp] > span',doc)).click();await delay(350);
-      (await find('.StampPop-Container li img',doc)).click();await delay(280);
+      const stamp=await find('.StampPop-Container li img',doc);
+      await stamp.decode();stamp.click();await delay(1000);
       await gesture(await find('.page[data-page-number="1"]',doc),.42,.40);
       await delay(900);
       // Route the nested viewer's generated clicks through the same test capture.
