@@ -1,0 +1,67 @@
+"""Reopen test downloads on the host. Keep raw samples out of job logs."""
+import json, base64, io, zipfile, sys, pathlib, re, collections
+import pymupdf as pdf
+
+def check(data, key):
+    assert data
+    if data.startswith(b"%PDF-"):
+        with pdf.open(stream=data, filetype="pdf") as doc:
+            if doc.needs_pass:
+                return "Password prompt"
+            assert doc.page_count > 0
+            for page in doc:
+                page.get_pixmap(matrix=pdf.Matrix(0.25, 0.25))
+            if key in ("wps-to-pdf","wpd-to-pdf","pub-to-pdf"):
+                text=" ".join(page.get_text() for page in doc)
+                assert {"wps-to-pdf":"Second paragraph","wpd-to-pdf":"Header Type A but changed","pub-to-pdf":"Русский текст"}[key] in text
+            if key=="vsd-to-pdf":
+                assert len(doc[0].get_drawings()) >= 5
+            if key=="merge-pdf":
+                assert len(doc)==6
+            if key=="digital-sign-pdf":
+                assert b"/ByteRange" in data
+            return "PDF reopened"
+    if data.startswith(b"PK"):
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            assert z.namelist() and z.testzip() is None
+            for f in z.namelist():
+                if f.lower().endswith(".pdf"):
+                    check(z.read(f),key)
+        return "Archive checked"
+    if key=="pdf-to-text":
+        assert b"Prism sample" in data
+        return "Text checked"
+    return "Output captured"
+
+parts=collections.defaultdict(dict)
+opened=set()
+results={}
+for line in pathlib.Path(sys.argv[1]).read_text(errors="replace").splitlines():
+    m=re.search(r"QA!(open|result|bytes|error) (\S+) (.+)", line)
+    if not m: continue
+    action,k,payload=m.groups()
+    obj=json.loads(payload)
+    if action=="open": opened.add(k)
+    if action=="bytes": parts[k][obj[0]]=obj[1]
+    if action=="result":
+        result=obj["status"]
+        if result=="pass":
+            if k in parts:
+                try:
+                    data=base64.b64decode("".join(v for _,v in sorted(parts[k].items())),validate=True)
+                    assert len(data)==obj.get("bytes",len(data))
+                    result=check(data,k)
+                except Exception as error:
+                    print("Recheck",k,str(error)[:90])
+                    result="Check failed"
+            elif obj.get("magic"):
+                result="Output captured"
+            else:
+                result="On screen"
+        results[k]=result
+        print("QA!checked",k,json.dumps(result))
+print("Opened",len(opened),"tools.",dict(collections.Counter(results.values())))
+if len(sys.argv)==2:
+    assert len(opened)==125, "Missing tools"
+    assert all(results.get(k+"-to-pdf")=="PDF reopened" for k in ("pub","vsd","wpd","wps"))
+assert not any(status in ("Check failed","fail","timeout","running") for status in results.values())

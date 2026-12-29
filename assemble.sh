@@ -36,5 +36,9 @@ if [[ ! -f "$KEYSTORE" && "$KEYSTORE" == "$PWD/.cache/test.p12" && "$PASSFILE" =
     openssl rand -hex 32 > "$PASSFILE"
     keytool -genkeypair -alias prism -dname 'CN=Prism local build' -keystore "$KEYSTORE" -storepass:file "$PASSFILE" -keyalg RSA -keysize 3072 -validity 10000
 fi
-bash native/build.sh
-bash build.sh
+case "${1:-arm64-v8a}" in
+  arm64-v8a) bash native/build.sh ;;
+  x86_64) TARGET=x86_64-linux-android OUTPUT_DIR=../lib/x86_64 bash native/build.sh ;;
+  *) echo "Expected arm64-v8a or x86_64" >&2; exit 2 ;;
+esac
+bash build.sh "${1:-arm64-v8a}"

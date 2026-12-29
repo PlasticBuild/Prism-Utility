@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.plasticbuild.prism.batch" android:versionCode="1" android:versionName="1">
+<uses-sdk android:minSdkVersion="32" android:targetSdkVersion="36"/>
+<application android:label="Prism smoke test"/>
+<instrumentation android:name=".Batch" android:targetPackage="com.plasticbuild.prism" android:functionalTest="true" android:handleProfiling="false"/>
+</manifest>

@@ -1,0 +1,46 @@
+name: Android PDF tests
+on:
+  workflow_dispatch:
+  push:
+    branches: [android-pdf-qa]
+permissions:
+  contents: read
+jobs:
+  emulator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare build and sample generators
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+          rustup target add x86_64-linux-android
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends imagemagick pandoc
+          python3 -m venv .cache/venv
+          .cache/venv/bin/pip install -r tests/pdf/requirements.txt
+          echo "$PWD/.cache/venv/bin" >> "$GITHUB_PATH"
+      - name: Build x86-64 app and instrumentation with an ephemeral identity
+        run: |
+          bash assemble.sh x86_64
+          bash tests/pages/build.sh
+          bash tests/pdf/build.sh
+      - name: Enable hardware acceleration on the temporary runner
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Test all pages and PDF tools on Android 16
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          ram-size: 4096M
+          heap-size: 512M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: bash tests/pdf/run.sh
