@@ -130,6 +130,7 @@ internal object PineCatalog {
             else -> if (generated) "Generators" else "Image effects"
         }
         val label=when(op) {
+            ImageOp.MERGE -> "Merge images"
             ImageOp.SPLIT -> "Split into tiles"
             ImageOp.CENSOR -> "Pixelate an area"
             ImageOp.REMOVE_COLOR -> "Remove a color"

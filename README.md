@@ -2,7 +2,7 @@
 
 An Android toolbox with offline conversion tools for phones and foldables. Prism combines video, audio, photo and PDF editors with local utilities from [Ripple AI](https://github.com/PlasticBuild/Ripple-AI).
 
-**0.4.0 • ARM64 test build • Android 12L or newer**
+**0.4.1 • ARM64 test build • Android 12L or newer**
 
 ### What you can do
 
@@ -10,12 +10,15 @@ An Android toolbox with offline conversion tools for phones and foldables. Prism
 - **Audio** — extract audio from video, convert, cut, and join. Edit tags, adjust volume, change sampling and channel settings, or select another track.
 - **Video Editor** — trim and arrange ranges, crop or rotate, adjust speed and color, apply looks, add timed text, fade audio and video, and mix in a soundtrack.
 - **Audio Editor** — select ranges on a waveform, change playback speed, adjust three EQ bands, remove noise, compress, normalize, fade and mix a second track. Open multitrack to combine sources in one export. In single-clip mode, selecting several primary sources creates separate outputs.
-- **Photos** — edit, combine, convert or compress photos. Crop, flip, adjust exposure and color, apply looks, draw or add text with undo and redo. Arrange two to eight photos side by side, stacked or in a grid with adjustable spacing and background. Additional image tools remain available in Pine.
+- **Photos** — edit, combine, convert or compress photos. Crop, flip, adjust exposure and color, apply looks, draw or add text with undo and redo. Arrange two to eight photos side by side, stacked or in a grid with adjustable spacing and background. Filter the 63 shortcuts by image editing, effects, analysis, generators or colors.
 - **Photo formats** — export JPEG, PNG, WebP (lossy or lossless), BMP and TIFF. Single PNG and WebP images support transparency. Input support depends on the device decoder. TIFF is export only. Animated images use the first frame. The app saves new still images without copying metadata. Large images may be scaled down to fit memory, with ceilings of 16 MP per single image, 12 MP per collage and 16,383 pixels per side.
 - **PDF Editing** — use the PDF Editor for text overlays, highlights, drawing, signatures, shapes and page organization. Save a new PDF. Use Edit PDF Text for changing existing text. Choose from 126 individual PDF editing, conversion, and workflow tools directly from the PDF page. The APK includes its offline assets, fonts, and English and Turkish OCR data.
-- **Pine Tools** — open 112 individual utilities for text, numbers, colors, dates, files and images directly from the Pine page. This is the Ripple collection, independent of the PineTools website.
+- **Home** — use the filters below search for text, lists, code and data, numbers and dates, or random generators. Choose **All** to see the personalized sections and all 47 general utilities together.
+- **Files** — scroll below the storage locations at the top level of **All Files** to split, join, encode, decode or generate binary files. Tap a file to see tools that accept it.
 
-Swipe left or right between **Home**, **Video**, **Audio**, **Photos**, **PDF**, **Pine** and **Files**, or tap a destination in the bottom bar or side rail. Each tool page remembers your position. Search across all 255 distinct tools from any tool page. Each tile opens its editor directly. For media, choose one or more files, then tap **Preview** or **Export**. For joins, hold a filename and drag to reorder. Tap **Advanced controls** for track selection, video filters and tags. Files go to **Downloads/Prism** by default. The Files tab can open, share, rename or remove exports.
+The 112 utilities formerly on the Pine tab are now part of Home, Photos and Files. Search for **Pine** from any tool page to see the full collection. Existing pins, usage rankings and shortcut colors carry over.
+
+Swipe left or right between **Home**, **Video**, **Audio**, **Photos**, **PDF** and **Files**, or tap a destination in the bottom bar or side rail. Each tool page remembers your position. Search across all 255 distinct tools from any tool page. Each tile opens its editor directly. For media, choose one or more files, then tap **Preview** or **Export**. For joins, hold a filename and drag to reorder. Tap **Advanced controls** for track selection, video filters and tags. Files go to **Downloads/Prism** by default. The Files tab can open, share, rename or remove exports.
 
 Long-press any tool card or a compatible tool in Files to view its explanation and a compact input/output illustration. Tap Open tool to continue.
 
@@ -23,7 +26,7 @@ Long-press any tool card or a compatible tool in Files to view its explanation a
 
 Home includes **Pinned tools**, **Frequently used** and **Essentials**. Additional previously used tools appear in **Recently used**. Long-press a shortcut and choose **Pin to Home**. Rankings and pins stay on your device. The app keeps each tool’s icon color consistent across tabs and accent themes.
 
-The grid packs more shortcuts into wider windows. Large screens move navigation to a side rail and let you work with the timeline and editing controls side by side. The photo and PDF editors also rearrange their controls, and Pine can show inputs and results together. Choose **Settings → Default controls** for Basic or Advanced. In a media or photo editor, tap the mode above your work to change visible controls while retaining edits.
+The grid packs more shortcuts into wider windows. Large screens move navigation to a side rail and let you work with the timeline and editing controls side by side. The photo and PDF editors also rearrange their controls, and the utility editors can show inputs and results together. Choose **Settings → Default controls** for Basic or Advanced. In a media or photo editor, tap the mode above your work to change visible controls while retaining edits.
 
 ### Multitrack editing
 
@@ -67,7 +70,7 @@ Prism uses Android's document picker and a foreground service for media exports.
 - This release targets the core toolset. Exact parity across all settings, languages, codecs, HDR metadata and device layouts has not been established.
 - Previews are short compatibility renders. They do not show the precise compression artifacts of a particular hardware encoder. Target size is an estimate. AV1 uses hardware where available or libaom in software.
 - The document pack makes the APK large. Some browser-based PDF tools rely on WebAssembly and WebView support. The PDF host accepts up to 32 input files and 512 MiB per output. Test sensitive edits on copies.
-- Pine tools have separate memory limits of 12 MiB per file, 24 MiB total, six files and roughly four megapixels per image. The fit option can reduce large photos.
+- The 112 integrated utilities have separate memory limits of 12 MiB per file, 24 MiB total, six files and roughly four megapixels per image. The fit option can reduce large photos.
 - No performance claims are based on physical Galaxy Z TriFold testing.
 
 ### Build on Linux x86-64
@@ -80,11 +83,11 @@ rustup target add --toolchain 1.90.0 aarch64-linux-android
 RUSTUP_TOOLCHAIN=1.90.0 bash assemble.sh
 ```
 
-The signed APK is written to `out/arm64-v8a/Prism-Utility-0.4.0.apk`. The script creates a local test identity in the ignored `.cache` folder. Keep that identity for your own upgrades. To use your own keystore, set `KEYSTORE` and `PASSFILE` to absolute paths before building. Never commit those files.
+The signed APK is written to `out/arm64-v8a/Prism-Utility-0.4.1.apk`. The script creates a local test identity in the ignored `.cache` folder. Keep that identity for your own upgrades. To use your own keystore, set `KEYSTORE` and `PASSFILE` to absolute paths before building. Never commit those files.
 
 ### Tests
 
-The **Files and AV1 on Android** workflow builds with a disposable key and runs on an Android 15 emulator. It exercises navigation at two widths, editor handoffs, a saved PDF and AV1 exports with full-frame decoding. Its fixture script is intended only for disposable CI emulators.
+The **Prism editing and layout checks on Android** workflow builds with a disposable key and runs on an Android 15 emulator. It exercises navigation at two widths, editor handoffs, a saved PDF and AV1 exports with full-frame decoding. Its fixture script is intended only for disposable CI emulators.
 
 With desktop FFmpeg and ffprobe installed, run `bash test.sh` after building. The tests inspect APK content and native binaries, exercise desktop FFmpeg exports, run Pine text and file operations, and validate image operation settings. See [planner tests](native/README.md) for separate JNI checks. Desktop tests do not establish device codec compatibility.
 

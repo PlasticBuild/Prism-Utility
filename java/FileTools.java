@@ -74,22 +74,30 @@ final class FileTools {
             tools.add(new Choice(ToolUsage.photo(i),"Photos",PhotoActivity.TITLES[i],25,PhotoActivity.COLORS[i],PhotoActivity.help(i),()->
                     a.startActivity(PhotoActivity.intent(a,index,uri))));
         }
+        // Keep photo actions together, and keep general file operations after format-specific ones.
+        var other=new ArrayList<Choice>();
+        var utilities=new HashSet<String>();
+        try{
+            for(Pine.Group group:Pine.groups())for(Pine.Shortcut shortcut:group.items()){
+                Utility u=shortcut.tool();
+                if(!PineInputs.accepts(u,name,mime,bytes))continue;
+                String id=shortcut.id();
+                utilities.add(id);
+                var dest=group.tab()==Dashboard.PHOTOS?tools:other;
+                dest.add(new Choice(id,group.heading(),u.getLabel(),Dashboard.pineGlyph(group.title()),
+                        ToolColors.badge(id),ToolHelp.pine(u),()->a.startActivity(
+                        Pine.intent(a,shortcut.index()).setDataAndType(uri,mime).putExtra("inputName",name))));
+            }
+        }catch(RuntimeException|LinkageError e){
+            android.util.Log.e("Prism","Some utilities unavailable",e);
+        }
         for(String[] row:PdfCatalog.TOOLS){
             if(!PdfInputs.accepts(row[2],name,mime))continue;
             tools.add(new Choice(row[2],"PDF editing  ·  "+row[0],row[1],Dashboard.pdfGlyph(row[0]),ToolColors.badge(row[2]),ToolHelp.pdf(row),()->
                 a.startActivity(new Intent(a,PdfActivity.class).putExtra("path",row[2])
                     .setDataAndType(uri,mime).putExtra("inputName",name))));
         }
-        var pine=PineCatalog.INSTANCE.getTools();
-        for(int i=0;i<pine.size();i++){
-            Utility u=pine.get(i);
-            if(!PineInputs.accepts(u,name,mime,bytes))continue;
-            int index=i;
-            String id=ToolUsage.pine(u);
-            tools.add(new Choice(id,(u.getImage()?"Photos":"Pine Tools")+"  ·  "+u.getGroup(),u.getLabel(),
-                    Dashboard.pineGlyph(u.getGroup()),ToolColors.badge(id),ToolHelp.pine(u),()->
-                a.startActivity(Pine.intent(a,index).setDataAndType(uri,mime).putExtra("inputName",name))));
-        }
+        tools.addAll(other);
         LinearLayout box=a.box(false);
         box.setBackgroundColor(a.bg); a.pad(box,14,14);
         var title=a.text(name,18,a.ink,true);title.setMaxLines(2);title.setEllipsize(TextUtils.TruncateAt.MIDDLE);
@@ -166,7 +174,10 @@ final class FileTools {
             public void afterTextChanged(Editable text){
                 String q=text.toString().trim().toLowerCase(Locale.ROOT);
                 adapter.items.clear();
-                for(Choice c:tools)if((c.title+" "+c.group).toLowerCase(Locale.ROOT).contains(q))adapter.items.add(c);
+                for(Choice c:tools){
+                    String key=(c.title+" "+c.group+(utilities.contains(c.id)?" pine tools":"")).toLowerCase(Locale.ROOT);
+                    if(Arrays.stream(q.split("\\s+")).allMatch(key::contains))adapter.items.add(c);
+                }
                 adapter.notifyDataSetChanged();list.setSelection(0);
             }
         });

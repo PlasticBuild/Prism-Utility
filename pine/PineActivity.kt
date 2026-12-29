@@ -106,7 +106,7 @@ class PineActivity : Activity() {
         try {
             val position=saved?.getInt("screen",-1)?.takeIf{it>=0} ?: intent.getIntExtra("pine_index",-1)
             val tool=PineCatalog.tools.getOrNull(position)
-            if(tool==null){notice("Choose a Pine tool from Home.");finish();return}
+            if(tool==null){notice("Choose a tool from Home, Photos or Files.");finish();return}
             editor(tool)
             restoreInputs(tool,saved)
         } catch(e:RuntimeException) {
@@ -478,7 +478,7 @@ class PineActivity : Activity() {
     private fun save(index:Int,button:TextView) {
         if(job?.isDone==false){notice("Wait for the current operation to finish");return}
         val f=outputs[index]
-        val operation=selected?.label?:"Pine Tools"
+        val operation=selected?.label?:"File tools"
         val tree=getSharedPreferences("settings",0).getString("tree","")?:""
         work{
             val temp=java.io.File.createTempFile("pine_",".tmp",cacheDir)

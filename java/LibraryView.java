@@ -169,6 +169,11 @@ public final class LibraryView {
         final String[] categories = {"All", "Video", "Audio", "Images", "Documents"};
         final TextView[] chips = new TextView[categories.length];
         final GridView list;
+        final FrameLayout body;
+        ScrollView storageScroll;
+        LinearLayout storageContent;
+        View fileTools;
+        int toolWidth, storageY;
         final TextView sort, layout, notice;
         final EditText search;
         final LinearLayout blank;
@@ -182,18 +187,27 @@ public final class LibraryView {
             saved=history(a);recent=FileHistory.recent(a);folders=FileHistory.folders(a);
             tab=a.fileState.getInt("tab",ALL);kind=a.fileState.getInt("kind");
             restore=a.fileState.getInt("pos",0);
+            storageY=a.fileState.getInt("storageY",0);
             var chain=a.fileState.getStringArrayList("folders");
             if(chain!=null)for(String json:chain)try{path.add(new Item(new JSONObject(json).getString("uri"),json));}catch(Exception e){path.clear();break;}
             if(everLocal()&&!Environment.isExternalStorageManager())path.clear();
             grid=prefs.getBoolean("grid",false);
             order=prefs.getInt("order"+tab,tab==ALL?4:prefs.getInt("order",0));
-            list=new GridView(a);
+            body=new FrameLayout(a);
+            list=new GridView(a){
+                @Override protected void onMeasure(int w,int h){
+                    // The root contains only storage locations. Let the shared scroll view
+                    // scroll those cards and the tools together, even in short windows.
+                    if(storageScroll!=null&&MeasureSpec.getMode(h)==MeasureSpec.UNSPECIFIED)
+                        h=MeasureSpec.makeMeasureSpec(MEASURED_SIZE_MASK,MeasureSpec.AT_MOST);
+                    super.onMeasure(w,h);
+                }
+            };
             list.setSelector(android.R.color.transparent);
             list.setHorizontalSpacing(dp(10));
             list.setVerticalSpacing(dp(10));
             list.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
             list.setClipToPadding(false);
-            list.setPadding(0,0,0,dp(24));
             list.setOnItemClickListener((parent,v,pos,id) -> launch(shown.get(pos)));
             list.setOnItemLongClickListener((parent,v,pos,id) -> { menu(shown.get(pos)); return true; });
             search=new EditText(a);
@@ -282,9 +296,7 @@ public final class LibraryView {
             tools.addView(scroller,weight());
             tools.addView(sort,dp(117),MATCH);
             root.addView(tools,MATCH,dp(48));
-            FrameLayout body=new FrameLayout(a);
-            body.addView(list,MATCH,MATCH);
-            body.addView(blank,MATCH,MATCH);
+            arrangeBody();
             var bodySize=new LinearLayout.LayoutParams(MATCH,0,1);
             // The category row is optional. Keep the same minimum gap above
             // the file cards even when the filters are hidden.
@@ -297,10 +309,51 @@ public final class LibraryView {
                     for(var p:List.of(saved,recent,folders))p.unregisterOnSharedPreferenceChangeListener(Browser.this); }
             });
             root.addOnLayoutChangeListener((v,l,t,r,b,oldL,oldT,oldR,oldB) -> {
-                if (r-l != oldR-oldL) list.setNumColumns(columns(r-l));
+                if (r-l != oldR-oldL) {
+                    list.setNumColumns(columns(r-l));
+                    sizeTools(r-l-v.getPaddingLeft()-v.getPaddingRight());
+                }
             });
             arrange();
             return root;
+        }
+
+        // Use a single scrolling surface per destination. Large directories, Recent and
+        // Exports keep the ordinary bounded GridView so they only inflate visible cards.
+        void arrangeBody(){
+            boolean storage=tab==ALL&&root();
+            if(body.getChildCount()!=0&&storage==(storageScroll!=null))return;
+            body.removeAllViews();
+            if(storageContent!=null)storageContent.removeAllViews();
+            list.setPadding(0,0,0,dp(storage?12:24));
+            list.setVerticalScrollBarEnabled(!storage);
+            if(storage){
+                storageScroll=new ScrollView(a){
+                    @Override protected void onLayout(boolean changed,int l,int t,int r,int b){
+                        super.onLayout(changed,l,t,r,b);
+                        if(!loading&&storageY>0){scrollTo(0,storageY);storageY=0;}
+                    }
+                };
+                storageContent=row(true);
+                storageContent.addView(list,MATCH,WRAP);
+                storageContent.addView(blank,MATCH,WRAP);
+                storageContent.setPadding(0,0,0,dp(16));
+                sizeTools(body.getWidth()>0?body.getWidth():dp(a.contentWidth()-28));
+                storageScroll.addView(storageContent,MATCH,WRAP);
+                body.addView(storageScroll,MATCH,MATCH);
+            }else{
+                storageScroll=null;storageContent=null;fileTools=null;storageY=0;
+                body.addView(list,MATCH,MATCH);
+                body.addView(blank,MATCH,MATCH);
+            }
+        }
+        void sizeTools(int width){
+            if(storageContent==null||width<=0||(fileTools!=null&&toolWidth==width))return;
+            if(fileTools!=null)storageContent.removeView(fileTools);
+            toolWidth=width;
+            fileTools=Dashboard.fileTools(a,width/a.getResources().getDisplayMetrics().density);
+            storageContent.addView(fileTools,MATCH,WRAP);
+            fileTools.setVisibility(kind==0&&search.length()==0?View.VISIBLE:View.GONE);
         }
 
         int columns(int w) { return grid ? Math.max(2, Math.min(9,(w-dp(18))/dp(164))) : 1; }
@@ -331,6 +384,7 @@ public final class LibraryView {
             var b=a.fileState;
             b.putInt("tab",tab); b.putString("query",search.getText().toString());
             b.putInt("kind",kind);b.putInt("pos",Math.max(0,list.getFirstVisiblePosition()));
+            b.putInt("storageY",storageScroll==null?0:storageScroll.getScrollY());
             ArrayList<String> chain=new ArrayList<>();
             for(Item it:path)chain.add(it.json.toString());
             b.putStringArrayList("folders",chain);
@@ -344,6 +398,7 @@ public final class LibraryView {
         boolean everLocal(){return !root()&&SharedFiles.AUTHORITY.equals(folder().uri.getAuthority());}
         void resetFilters(){
             selection++;kind=0;search.setText("");restore=0;list.setSelection(0);
+            storageY=0;if(storageScroll!=null)storageScroll.scrollTo(0,0);
         }
         void switchTo(int section){
             tab=section;order=prefs.getInt("order"+tab,tab==ALL?4:0);resetFilters();reload();
@@ -441,6 +496,7 @@ public final class LibraryView {
             root.addView(up,MATCH,dp(46));
         }
         void updateTabs(){
+            arrangeBody();
             for(int i=0;i<titles.length;i++){
                 boolean active=tab==i;
                 tabs[i].setBackground(active?a.round(a.soft,16):null);
@@ -505,6 +561,7 @@ public final class LibraryView {
 
         void reload(){
             int serial=++ticket;
+            if(storageScroll!=null&&restore<0&&!loading)storageY=storageScroll.getScrollY();
             problem="";loading=false;
             updateTabs();
             permission=Environment.isExternalStorageManager();
@@ -540,6 +597,7 @@ public final class LibraryView {
                 chips[i].setSelected(kind==i);
             }
             String query=search.getText().toString().trim().toLowerCase(Locale.ROOT);
+            if(fileTools!=null)fileTools.setVisibility(kind==0&&search.length()==0?View.VISIBLE:View.GONE);
             shown.clear();
             for (Item item : all) {
                 if(kind!=0&&!item.directory&&item.group!=kind)continue;

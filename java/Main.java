@@ -111,7 +111,8 @@ public class Main extends Activity {
         if(b!=null){
             Bundle files=b.getBundle("files");if(files!=null)fileState.putAll(files);
             fromFiles=b.getBoolean("fromFiles");
-            catalogTab=Math.max(Dashboard.HOME,Math.min(Dashboard.PINE,b.getInt("catalogTab")));
+            catalogTab=b.getInt("catalogTab");
+            if(catalogTab<Dashboard.HOME||catalogTab>=Dashboard.FILES)catalogTab=Dashboard.HOME;
             settingsOrigin=b.getInt("settingsOrigin")==1?1:0;
             Bundle positions=b.getBundle("catalogPositions");if(positions!=null)catalogPositions.putAll(positions);
             homeQuery=b.getString("homeQuery","");tool=b.getString("tool","convert");page=b.getInt("page");pickKey=b.getString("key","");sources.addAll(b.getStringArrayList("sources"));parse(b.getString("opts","{}"));expanded=b.getBoolean("expanded");section=b.getString("section","");studio.restore(b);}
@@ -155,7 +156,7 @@ public class Main extends Activity {
         if(tab==Dashboard.FILES){if(page!=1)go(1);return;}
         if(page==0&&tab==catalogTab&&dashboard!=null){
             if(!homeQuery.isEmpty())dashboard.clearSearch();
-            else dashboard.toTop();
+            else if(!dashboard.clearFilter())dashboard.toTop();
             return;
         }
         homeQuery="";catalogTab=tab;go(0);
@@ -168,6 +169,7 @@ public class Main extends Activity {
         else if(page==4&&!running&&!sources.isEmpty())go(3);
         else if(page!=0)home();
         else if(!homeQuery.isEmpty()&&dashboard!=null)dashboard.clearSearch();
+        else if(dashboard!=null&&dashboard.clearFilter())return;
         else if(catalogTab!=Dashboard.HOME)selectTab(Dashboard.HOME);
         else super.onBackPressed();
     }
@@ -343,7 +345,7 @@ public class Main extends Activity {
         row("Check for updates","GitHub",updates::check);
         hint("Checks GitHub for new stable releases when opened, at most once per day. Installation is optional.");
         title("Prism Utility");
-        hint("0.4.0  ·  PlasticBuild\nAll conversion and document processing runs locally. Internet access is for release checks and downloads.");
+        hint("0.4.1  ·  PlasticBuild\nAll conversion and document processing runs locally. Internet access is for release checks and downloads.");
         row("Open source","Credits",()->info("Credits","Prism Utility • PlasticBuild\nRust planner and Android MediaCodec\nFFmpegKit Maintained 8.1.9 full GPL\nRipple AI Build 84 • document workspace and local utilities\nBentoPDF and VERT • see the PDF component credits\nGson and ZXing • Apache 2.0\nKotlin standard library • Apache 2.0"));
         row("PDF component credits","Licenses",()->startActivity(new Intent(this,PdfActivity.class).putExtra("path","ripple-credits.html")));
         row("Donate","Ko-fi",()->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://ko-fi.com/plasticbuild")));}catch(Exception e){info("Donate on Ko-fi","https://ko-fi.com/plasticbuild");}});
