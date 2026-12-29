@@ -18,6 +18,7 @@ const run=async name=>{
   if(!body||!body.textContent.trim().length||!w.__prismReady)throw Error('No document or bridge');
   emit("open",name,[w.document.querySelectorAll("input[type=file]").length, Date.now()-start,String(body.innerText).slice(0,60)]);
   w.__prismReady();
+  if(parallel<0)return;
   if(['timestamp-pdf','unlock-pdf','remove-restrictions'].includes(name))return;
   if(formats[name])w.__fixture=formats[name];
   w.prismSamples=formats.samples;
@@ -48,6 +49,6 @@ try{
  // The list is served by the Android host in the same order as the dashboard.
  const jobs=choices.slice();
  async function task(){while(jobs.length)await run(jobs.shift())}
- await Promise.all(Array.from({length:parallel},task));
+ await Promise.all(Array.from({length:Math.abs(parallel)},task));
 } catch(e){emit("fatal",'all',String(e));}finally{emit("done",'all',choices.length)}
 })

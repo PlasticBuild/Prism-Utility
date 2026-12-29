@@ -198,10 +198,12 @@ public final class Batch extends Instrumentation {
                 +Integer.parseInt(options.getString("count","1"))+");true;";
             runOnMainSync(()->web.evaluateJavascript(cmd,x->log("Submitted "+x)));
             if(!done.await(1800,TimeUnit.SECONDS)||gone)throw new Exception("Incomplete WebView run");
+            if(!options.getString("count","1").startsWith("-")){
             for(String name:List.of("wpd-to-pdf","wps-to-pdf","pub-to-pdf","vsd-to-pdf")){
                 if(names.contains(name))verifySave(a,name);
             }
             if(names.contains("markdown-to-pdf"))checkPrint();
+            }
             status=-1;
         }catch(Throwable t){log(android.util.Log.getStackTraceString(t));}
         finish(status,new Bundle());

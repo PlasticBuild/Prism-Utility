@@ -30,7 +30,7 @@ function save(u,name){
  (blobs.has(u)?Promise.resolve(blobs.get(u)):fetch(u).then(function(r){return r.blob()})).then(function(b){
   test.bytes=b.size;test.mime=b.type;
   if(!b.size)return done('fail','Empty download');
-  if(b.size>=1048576)return done('manual','Download >1 MiB; check separately');
+  if(b.size>=1048576)return done('manual','Large output captured, not reopened');
   var r=new FileReader();r.onload=function(){window.__prismOutput=String(r.result);done('pass','Download captured; output verification separate')};r.onerror=function(){done('fail','Output read error')};r.readAsDataURL(b);
  }).catch(function(e){done('fail',e.message)});
  return true;
@@ -93,11 +93,17 @@ function run(){
     if(tool==='form-filler'){
      var frame=document.querySelector('#pdf-viewer-container iframe');var field=frame&&frame.contentDocument&&frame.contentDocument.querySelector('.annotationLayer input[type=text],.annotationLayer textarea');
      if(!field){if(tick>45)return done('manual','No editable form field found');return;}
+     const view=frame.contentWindow, proto=view.HTMLAnchorElement.prototype;
+     proto.click=HTMLAnchorElement.prototype.click;
+     proto.dispatchEvent=HTMLAnchorElement.prototype.dispatchEvent;
      set(field,'Prism filled');
     }
     if(tool==='edit-pdf-text'){
-      if(!shown(by('find'))||!shown(by('save')))return;
-      click('find');set('findText','Prism');set('replText','Sample');click('replAll');
+      var findControl=Array.from(document.querySelectorAll('[title="Find & replace"],#find')).find(shown);
+      if(!ran&&!findControl)return;
+      if(!ran){findControl.click();set('findText','Prism');ran=tick;return;}
+      if(tick-ran<5)return;
+      set('replText','ALPHA');click('replAll');
     }
     if(tool==='form-creator'){
       if(!shown(by('addPageBtn')))return;
@@ -124,6 +130,7 @@ function run(){
     configured=true;test.stage='configured';return;
   }
   if(configured&&test.stage==='configured'&&shown(by(buttons[tool]||'process-btn'))){
+    if(tool==='split-pdf')set('page-range','1-2');
     test.stage='process';click(buttons[tool]||'process-btn');
   }
  }catch(e){done('fail',e.message);}},180);

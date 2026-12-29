@@ -20,6 +20,8 @@ def check(data, key):
                 assert "Prism" in "".join(p.get_text() for p in doc)
             if key=="merge-pdf":
                 assert len(doc)==6
+            if key=="edit-pdf-text":
+                assert "ALPHA" in doc[0].get_text()
             if key=="crop-pdf":
                 assert len(doc)==3 and all(p.rect.width<259 and p.rect.height<335 for p in doc)
             if key=="edit-pdf":
