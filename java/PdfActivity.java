@@ -66,7 +66,6 @@ public final class PdfActivity extends Activity {
         accent=Appearance.accent(this,light);
         int bars=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
         getWindow().setDecorFitsSystemWindows(false);
-        if(getWindow().getInsetsController()!=null)getWindow().getInsetsController().setSystemBarsAppearance(light?bars:0,bars);
         work=new File(getCacheDir(),"pdf-"+nonce);
         if(!work.mkdirs()){tell("Cannot create a temporary PDF folder.");finish();return;}
         LinearLayout root=new LinearLayout(this);
@@ -98,6 +97,8 @@ public final class PdfActivity extends Activity {
             configure();
             root.addView(web,new LinearLayout.LayoutParams(-1,0,1));
             setContentView(root);
+            if(root.getWindowInsetsController()!=null)root.getWindowInsetsController().setSystemBarsAppearance(light?bars:0,bars);
+            root.requestApplyInsets();
             String path=getIntent().getStringExtra("path");
             if(path==null)path="index.html";
             if(path.startsWith("/"))path=path.substring(1);
@@ -117,12 +118,13 @@ public final class PdfActivity extends Activity {
 
     private void themePage(WebView v){
         boolean black=Appearance.theme(this).equals("AMOLED");
+        boolean custom=!getSharedPreferences("settings",0).getString("accent","Lavender").equals("Lavender");
         int bright=Appearance.accent(this,false);
         int filled=Appearance.readable(bright,true,Color.WHITE);
         String css=":root{"+(black?"--color-gray-900:#000;--color-gray-950:#000;--color-gray-800:#151517;":"")
-            +"--color-indigo-300:"+Appearance.hex(bright)+";--color-indigo-400:"+Appearance.hex(bright)
-            +";--color-indigo-500:"+Appearance.hex(bright)+";--color-indigo-600:"+Appearance.hex(filled)
-            +";--color-indigo-700:"+Appearance.hex(Appearance.mix(filled,Color.BLACK,.12f))+";}";
+            +(custom?"--color-indigo-300:"+Appearance.hex(bright)+";--color-indigo-400:"+Appearance.hex(bright)
+            +";--color-indigo-500:"+Appearance.hex(filled)+";--color-indigo-600:"+Appearance.hex(filled)
+            +";--color-indigo-700:"+Appearance.hex(Appearance.mix(filled,Color.BLACK,.12f))+";":"")+"}";
         v.evaluateJavascript("(()=>{if(!document.body||window!==window.top)return;let s=document.getElementById('prism-appearance');if(!s){s=document.createElement('style');s.id='prism-appearance';document.head.appendChild(s);}s.textContent="+JSONObject.quote(css)+"})()",null);
     }
 

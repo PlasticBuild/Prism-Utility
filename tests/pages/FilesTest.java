@@ -4,7 +4,6 @@ package com.plasticbuild.prism.pages;
 import android.app.*;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.view.accessibility.AccessibilityNodeInfo;
 import android.os.*;
 import android.util.Log;
 import android.view.*;
@@ -71,7 +70,7 @@ public final class FilesTest extends Instrumentation {
                         tapFile("Download");
                         report.append("Verified folder navigation, video/audio/PDF filtering, AV1 prefill, Recent and Back.\n");
                     }
-                    case "pdf" -> {
+                    case "pdf","pdf-theme" -> {
                         report.append(PdfEntryCheck.run(this,main));
                         click("Exports");
                         String output="";
@@ -111,7 +110,7 @@ public final class FilesTest extends Instrumentation {
                 return true;
             });
             expect("long press "+entry[1],()->{
-                var label=find(root(),v->v instanceof TextView t&&entry[1].contentEquals(t.getText()));
+                var label=find(root(),v->v instanceof TextView t&&!(v instanceof EditText)&&entry[1].contentEquals(t.getText()));
                 View tile=label;
                 while(tile!=null&&!tile.isLongClickable())tile=tile.getParent() instanceof View parent?parent:null;
                 return tile!=null&&tile.performLongClick();
@@ -169,18 +168,13 @@ public final class FilesTest extends Instrumentation {
         });
     }
     private static void selectDialog(String label){
-        long deadline=SystemClock.elapsedRealtime()+10000;
-        while(SystemClock.elapsedRealtime()<deadline){
-            AccessibilityNodeInfo root=inst.getUiAutomation().getRootInActiveWindow();
-            if(root!=null)for(var node:root.findAccessibilityNodeInfosByText(label)){
-                if(!label.contentEquals(node.getText()==null?"":node.getText()))continue;
-                AccessibilityNodeInfo current=node;
-                while(current!=null&&!current.isClickable())current=current.getParent();
-                if(current!=null&&current.performAction(AccessibilityNodeInfo.ACTION_CLICK)){inst.waitForIdleSync();return;}
-            }
-            SystemClock.sleep(150);
-        }
-        throw new AssertionError("Dialog choice unavailable: "+label);
+        expect("dialog choice "+label,()->{
+            AlertDialog d=(AlertDialog)field(main,"choiceDialog");
+            if(d==null||!d.isShowing())return false;
+            ListView l=d.getListView();if(l==null)return false;
+            for(int i=0;i<l.getCount();i++)if(label.equals(l.getItemAtPosition(i)))return l.performItemClick(null,i,i);
+            return false;
+        });
     }
     private static void appearance(StringBuilder r){
         click("Settings");

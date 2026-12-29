@@ -43,7 +43,7 @@ public class Main extends Activity {
     int catalogTab=Dashboard.VIDEO,settingsOrigin;
     Dashboard dashboard;
     LibraryView.Browser browser;
-    AlertDialog fileDialog,helpDialog;
+    AlertDialog fileDialog,helpDialog,choiceDialog;
     final Bundle fileState=new Bundle();
     boolean fromFiles;
     void exports(){
@@ -114,7 +114,7 @@ public class Main extends Activity {
     @Override public void onConfigurationChanged(Configuration c){super.onConfigurationChanged(c);draw(true);}
     @Override protected void onResume(){super.onResume();updates.onResume();if(browser!=null)browser.resume();}
     @Override protected void onPause(){updates.onPause();super.onPause();}
-    @Override protected void onDestroy(){if(fileDialog!=null)fileDialog.dismiss();if(helpDialog!=null)helpDialog.dismiss();updates.close();generation++;workers.shutdownNow();ui.removeCallbacksAndMessages(null);super.onDestroy();}
+    @Override protected void onDestroy(){if(fileDialog!=null)fileDialog.dismiss();if(helpDialog!=null)helpDialog.dismiss();if(choiceDialog!=null)choiceDialog.dismiss();updates.close();generation++;workers.shutdownNow();ui.removeCallbacksAndMessages(null);super.onDestroy();}
     @Override protected void onNewIntent(Intent i){super.onNewIntent(i);incoming(i);}
     void incoming(Intent i){
         if("progress".equals(i.getAction())){if(running||!status.isEmpty())go(4);else exports();return;}
@@ -209,7 +209,8 @@ public class Main extends Activity {
         }refresh();
     }
     void choose(String title,String[] names,IntConsumer action){
-        new AlertDialog.Builder(this).setTitle(title).setItems(names,(d,k)->action.accept(k)).setNegativeButton("Cancel",null).show();
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(title).setItems(names,(d,k)->action.accept(k)).setNegativeButton("Cancel",null).create();
+        choiceDialog=dialog;dialog.setOnDismissListener(d->{if(choiceDialog==dialog)choiceDialog=null;});dialog.show();
     }
     void info(String title,String message){new AlertDialog.Builder(this).setTitle(title).setMessage(message).setPositiveButton("Done",null).show();}
     void prompt(String title,String hint,String value,Consumer<String> cb){

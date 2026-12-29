@@ -64,6 +64,11 @@ public final class PdfEntryCheck {
                 }
                 Thread.sleep(250);
             }
+            if("AMOLED".equals(a.getSharedPreferences("settings",0).getString("theme",""))){
+                CompletableFuture<String> css=new CompletableFuture<>();
+                inst.runOnMainSync(()->web.evaluateJavascript("getComputedStyle(document.documentElement).getPropertyValue('--color-gray-900').trim()",css::complete));
+                if(!"\"#000\"".equals(css.get(5,TimeUnit.SECONDS)))throw new AssertionError("AMOLED PDF styling not applied");
+            }
             if(!split)return;
             Field dialog=a.getClass().getDeclaredField("prompt");
             dialog.setAccessible(true);
