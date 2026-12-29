@@ -27,7 +27,7 @@ final class Pine {
             byGroup.forEach((name,items)->{
                 Utility first=items.get(0).tool;
                 int tab=first.getImage()||name.equals("Colors")?Dashboard.PHOTOS:
-                        first.getOp() instanceof AssistantFileUtilities.Operation?Dashboard.FILES:Dashboard.HOME;
+                        first.getOp() instanceof AssistantFileUtilities.Operation?Dashboard.FILES:Dashboard.UTILITIES;
                 result.add(new Group(tab,tab==Dashboard.FILES?"File tools":name,List.copyOf(items)));
             });
             List<String> order=List.of("Image editing","Image effects","Image analysis","Generators","Colors",

@@ -106,7 +106,7 @@ class PineActivity : Activity() {
         try {
             val position=saved?.getInt("screen",-1)?.takeIf{it>=0} ?: intent.getIntExtra("pine_index",-1)
             val tool=PineCatalog.tools.getOrNull(position)
-            if(tool==null){notice("Choose a tool from Home, Photos or Files.");finish();return}
+            if(tool==null){notice("Choose a tool from Utilities, Photos or Files.");finish();return}
             editor(tool)
             restoreInputs(tool,saved)
         } catch(e:RuntimeException) {

@@ -60,22 +60,16 @@ public final class SwipeTest extends Instrumentation {
                       .append("dp with ").append(columns).append(" occupied cells in first row.\n");
             });
             LayoutShot.save(this,main,"home");
-            if(main.getResources().getConfiguration().screenWidthDp<=420){
-                drag(HorizontalScrollView.class,.85f,.5f,.15f,.5f);
-                selected(0);
-                ui(()->check(required(HorizontalScrollView.class).getScrollX()>0,"Home categories did not scroll"));
-                drag(HorizontalScrollView.class,.15f,.5f,.85f,.5f);
-                selected(0);
-                report.append("Home category filters retained horizontal scrolling.\n");
-            }
             // Exercise a gesture starting on a clickable tile, not just blank space.
             swipe(false,0);
             swipe(true,1);
             LayoutShot.save(this,main,"video");
             swipe(true,2);
+            LayoutShot.save(this,main,"audio-tools");
             swipe(true,3);
             LayoutShot.save(this,main,"photos");
             swipe(true,4);
+            LayoutShot.save(this,main,"pdf");
             ui(()->{
                 ListView view=(ListView)required(ListView.class);
                 ViewGroup row=(ViewGroup)view.getAdapter().getView(1,null,view);
@@ -93,16 +87,26 @@ public final class SwipeTest extends Instrumentation {
                 check(pdfRow>0,"PDF list did not scroll");
             });
             swipe(true,5);
+            LayoutShot.save(this,main,"utilities");
+            if(main.getResources().getConfiguration().screenWidthDp<=420){
+                drag(HorizontalScrollView.class,.85f,.5f,.15f,.5f);
+                selected(5);
+                ui(()->check(required(HorizontalScrollView.class).getScrollX()>0,"Utilities categories did not scroll"));
+                drag(HorizontalScrollView.class,.15f,.5f,.85f,.5f);
+                selected(5);
+                report.append("Utilities category filters retained horizontal scrolling.\n");
+            }
+            swipe(true,6);
             LayoutShot.save(this,main,"files");
-            swipe(true,5);
+            swipe(true,6);
             ui(()->check(button("Recent").performClick(),"Recent tab"));
             ui(()->overflow=required(HorizontalScrollView.class).canScrollHorizontally(1));
             if(overflow){
                 drag(HorizontalScrollView.class,.85f,.5f,.15f,.5f);
-                selected(5);
+                selected(6);
                 ui(()->check(required(HorizontalScrollView.class).getScrollX()>0,"File filters did not scroll"));
                 drag(HorizontalScrollView.class,.15f,.5f,.85f,.5f);
-                selected(5);
+                selected(6);
                 report.append("Files filters retained horizontal scrolling.\n");
             }
             ui(()->check(button("Settings").performClick(),"Settings button"));
@@ -111,7 +115,8 @@ public final class SwipeTest extends Instrumentation {
             drag(ScrollView.class,.82f,.10f,.18f,.10f);
             ui(()->{heading("Settings");check(main.hasWindowFocus(),"Reverse Settings drag activated a row");});
             ui(()->main.onBackPressed());
-            selected(5);
+            selected(6);
+            swipe(false,5);
             swipe(false,4);
             ui(()->check(((ListView)required(ListView.class)).getFirstVisiblePosition()==pdfRow,
                     "PDF scroll position changed after swiping away and back"));

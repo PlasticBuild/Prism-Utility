@@ -27,7 +27,7 @@ import java.util.function.Predicate;
 @SuppressWarnings("deprecation")
 public final class PagesTest extends Instrumentation {
     static final String TARGET="com.plasticbuild.prism";
-    static final String[] PAGES={"Home","Video Tools","Audio Tools","Photo Tools","PDF Editing","Files"};
+    static final String[] PAGES={"Home","Video Tools","Audio Tools","Photo Tools","PDF Editing","Utilities","Files"};
     private Activity a;
     private final StringBuilder report=new StringBuilder();
     private int savedPosition;
@@ -45,18 +45,33 @@ public final class PagesTest extends Instrumentation {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TASK));
             waitForIdleSync();
             home();
-            category("Text",9,"Uppercase");home();
             tab(1);verifyPage(1,8,"Video Converter");
+            categories(new Group("Edit",4,"Video Editor","Video Cutter","Join Video","Intro Maker"),
+                    new Group("Convert",2,"Video Converter","Compress Video"),
+                    new Group("Speed & motion",2,"Slow Motion","Reverse Video"));
             tab(2);verifyPage(2,5,"Audio Converter");
+            categories(new Group("Edit",3,"Audio Editor","Cut Audio","Join Audio"),
+                    new Group("Convert",2,"Audio Converter","Video to Audio"));
             tab(3);photos();
-            category("Colors",6,"Color contrast");photos();
+            categories(new Group("Essentials",4,"Photo Editor","Photo Converter","Combine Photos","Compress Photo"),
+                    new Group("Image editing",11,"Merge images","Rotate"),
+                    new Group("Image effects",34,"Invert"),new Group("Image analysis",4,"Extract palette"),
+                    new Group("Generators",4,"QR code"),new Group("Colors",6,"Color contrast"));
             tab(4);verifyPage(4,126,"PDF Editor");
+            categories(new Group("Edit & organize",30,"Merge PDF"),new Group("Annotate & sign",16,"Sign PDF"),
+                    new Group("Compress & repair",10,"Compress PDF"),new Group("Convert to PDF",33,"BMP to PDF"),
+                    new Group("Convert from PDF",15,"PDF to BMP"),new Group("Color & appearance",5,"Adjust Colors"),
+                    new Group("Security & information",17,"Protect PDF"));
             ui(()->list().setSelectionFromTop(7,0));
             ui(()->{
                 savedPosition=list().getFirstVisiblePosition();
                 check(savedPosition>0,"Failed to move in PDF list");
             });
-            tab(5);files();
+            tab(5);utilities();
+            categories(new Group("Text",9,"Uppercase"),new Group("Lists",16,"Sort lines"),
+                    new Group("Code & data",8,"Text to Base64"),new Group("Numbers & dates",7,"Base converter"),
+                    new Group("Random",7,"Random password"));
+            tab(6);files();
             check(merged.size()==112,"Missing or overlapping merged tools "+merged.size());
             check(palette.size()==255,"Missing shortcut color coverage "+palette.size());
             check(new HashSet<>(palette.values()).size()==palette.size(),"Two unique tools share a color");
@@ -64,11 +79,12 @@ public final class PagesTest extends Instrumentation {
             click("Settings");
             ui(()->heading("Settings"));
             back();files();
-            back();
+            back();ui(()->selected(5));
+            tab(4);
             ui(()->{
                 selected(4);
                 check(list().getFirstVisiblePosition()==savedPosition,"Lost PDF position after tab change");
-                report.append("PDF position restored after Files / Settings and Back\n");
+                report.append("PDF position restored after Utilities / Files / Settings and Back\n");
             });
             tab(2);
             ui(()->search().setText("merge pdf"));
@@ -89,13 +105,14 @@ public final class PagesTest extends Instrumentation {
                 tab(3);photos();
                 tab(0);home();
                 mergedSearch();
-                tab(5);files();
+                tab(5);utilities();
+                tab(6);files();
             } finally {
                 prefs.edit().putString("accent",previous).apply();
             }
             tab(0);home();
-            report.append("Shortcut colors match across Photos, Files, Home, search, Lavender and Teal.\n");
-            report.append("PASS: all six destinations, Settings, scrolling, search and Back\n");
+            report.append("Shortcut colors match across Photos, Utilities, Files, Home, search, Lavender and Teal.\n");
+            report.append("PASS: all seven destinations, Settings, scrolling, search and Back\n");
             code=Activity.RESULT_OK;
         } catch(Throwable problem){
             report.append("FAIL: ").append(Log.getStackTraceString(problem));
@@ -141,24 +158,24 @@ public final class PagesTest extends Instrumentation {
         ui(()->{
             selected(0);search();
             var labels=tiles();
-            check(labels.containsAll(List.of("Video Editor","Photo Editor","Audio Editor","PDF Editor")),
-                "Missing Home editors");
-            var groups=List.of("Text","Lists","Code & data","Numbers & dates","Random");
+            var essentials=List.of("Video Editor","Photo Editor","Audio Editor","PDF Editor","Video Converter","Photo Converter");
+            check(labels.size()==essentials.size()&&labels.containsAll(essentials),"Unexpected Home defaults "+labels);
+            check(find(a.getWindow().getDecorView(),v->"Tool categories".equals(v.getContentDescription()))==null,
+                    "Home should have no category strip");
             var adapter=list().getAdapter();
-            ArrayList<String> sections=new ArrayList<>(),utilities=new ArrayList<>();
-            String header="";
+            ArrayList<String> sections=new ArrayList<>();
             for(int i=0;i<adapter.getCount();i++){
-                View row=adapter.getView(i,null,list());
-                if(!adapter.isEnabled(i)){
-                    header=((TextView)row).getText().toString();
-                    sections.add(header);
-                }else if(groups.contains(header))readRow((ViewGroup)row,utilities);
+                if(adapter.isEnabled(i))continue;
+                var row=(TextView)adapter.getView(i,null,list());
+                if(row.isAccessibilityHeading())sections.add(row.getText().toString());
             }
-            check(sections.containsAll(List.of("Pinned tools","Frequently used","Essentials"))&&sections.containsAll(groups),"Missing Home groups "+sections);
-            check(utilities.size()==47&&new HashSet<>(utilities).size()==47,"Home merged utility count "+utilities.size());
-            check(utilities.containsAll(List.of("Uppercase","Sort lines","Text to Base64","Base converter","Random password")),"Misplaced general utilities "+utilities);
-            merged.addAll(utilities);
+            var expected=List.of("Pinned tools","Frequently used","Recently used","Essentials");
+            check(sections.size()==expected.size()&&sections.containsAll(expected),"Unexpected Home groups "+sections);
         });
+    }
+    private void utilities(){
+        verifyPage(5,47,"Uppercase");
+        ui(()->merged.addAll(tiles()));
     }
     private void photos(){
         verifyPage(3,63,"Photo Converter");
@@ -171,18 +188,33 @@ public final class PagesTest extends Instrumentation {
             merged.addAll(labels);
         });
     }
-    private void category(String group,int count,String example){
+    private record Group(String name,int count,String... examples){}
+    private View chip(String name){
+        return require(name,v->v instanceof TextView t&&t.isClickable()&&name.contentEquals(t.getText()));
+    }
+    private void categories(Group... groups){
+        var all=new HashSet<String>();
+        var categorized=new HashSet<String>();
         ui(()->{
-            View chip=require(group,v->v instanceof TextView t&&t.isClickable()&&group.contentEquals(t.getText()));
-            check(chip.performClick(),"Cannot filter "+group);
+            check(chip("All").isSelected(),"Missing default All selection");
+            all.addAll(tiles());
         });
-        ui(()->{
-            var subset=tiles();
-            check(subset.size()==count&&subset.contains(example),"Unexpected "+group+" tools "+subset);
-        });
-        LayoutShot.save(this,a,group.toLowerCase(java.util.Locale.ROOT));
-        back();
-        report.append("Filtered ").append(group).append(" to ").append(count).append(" shortcuts and returned to All.\n");
+        for(var group:groups){
+            ui(()->check(chip(group.name).performClick(),"Cannot filter "+group.name));
+            ui(()->{
+                check(chip(group.name).isSelected()&&!chip("All").isSelected(),"Filter selection "+group.name);
+                var subset=tiles();
+                check(subset.size()==group.count&&subset.containsAll(List.of(group.examples)),
+                        "Unexpected "+group.name+" tools "+subset);
+                for(String label:subset)check(categorized.add(label),"Multiple categories for "+label);
+            });
+            if(group.name.equals("Text")||group.name.equals("Colors"))
+                LayoutShot.save(this,a,group.name.toLowerCase(java.util.Locale.ROOT));
+            back();
+            ui(()->check(chip("All").isSelected(),"Back should reset "+group.name));
+        }
+        ui(()->check(all.equals(categorized)&&all.equals(new HashSet<>(tiles())),"Filters do not cover all shortcuts"));
+        report.append("Filtered ").append(groups.length).append(" groups covering ").append(all.size()).append(" shortcuts and returned to All.\n");
     }
     private void mergedSearch(){
         ui(()->search().setText("pine"));
@@ -199,13 +231,13 @@ public final class PagesTest extends Instrumentation {
         boolean[] shown={false};
         do{
             ui(()->{
-                var section=find(a.getWindow().getDecorView(),v->v instanceof TextView t&&"File tools".contentEquals(t.getText()));
+                var section=find(a.getWindow().getDecorView(),v->v instanceof TextView t&&t.isAccessibilityHeading()&&"File tools".contentEquals(t.getText()));
                 shown[0]=section!=null&&section.isShown()&&section.getWidth()>0&&section.isLaidOut();
             });
             if(!shown[0])SystemClock.sleep(120);
         }while(!shown[0]&&SystemClock.uptimeMillis()<end);
         ui(()->{
-            selected(5);require("file search",v->v instanceof EditText t&&"Search files".equals(t.getHint()));
+            selected(6);require("file search",v->v instanceof EditText t&&"Search files".equals(t.getHint()));
             check(find(a.getWindow().getDecorView(),v->v instanceof ListView)==null,"Tool list leaked onto Files");
             check(shown[0],"Missing File tools section");
             for(String name:fileLabels){

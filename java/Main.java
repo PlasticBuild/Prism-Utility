@@ -345,7 +345,7 @@ public class Main extends Activity {
         row("Check for updates","GitHub",updates::check);
         hint("Checks GitHub for new stable releases when opened, at most once per day. Installation is optional.");
         title("Prism Utility");
-        hint("0.4.1  ·  PlasticBuild\nAll conversion and document processing runs locally. Internet access is for release checks and downloads.");
+        hint("0.4.2  ·  PlasticBuild\nAll conversion and document processing runs locally. Internet access is for release checks and downloads.");
         row("Open source","Credits",()->info("Credits","Prism Utility • PlasticBuild\nRust planner and Android MediaCodec\nFFmpegKit Maintained 8.1.9 full GPL\nRipple AI Build 84 • document workspace and local utilities\nBentoPDF and VERT • see the PDF component credits\nGson and ZXing • Apache 2.0\nKotlin standard library • Apache 2.0"));
         row("PDF component credits","Licenses",()->startActivity(new Intent(this,PdfActivity.class).putExtra("path","ripple-credits.html")));
         row("Donate","Ko-fi",()->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://ko-fi.com/plasticbuild")));}catch(Exception e){info("Donate on Ko-fi","https://ko-fi.com/plasticbuild");}});

@@ -15,10 +15,10 @@ import static android.view.ViewGroup.LayoutParams.*;
 
 /** Each tab has its own scroll position. A search can find a tool on any tab. */
 final class Dashboard extends LinearLayout {
-    static final String[] TITLES={"Home","Video Tools","Audio Tools","Photo Tools","PDF Editing","Files"};
-    private static final String[] LABELS={"Home","Video","Audio","Photos","PDF","Files"};
-    private static final int[] ICONS={11,6,8,25,24,12};
-    static final int HOME=0, VIDEO=1, AUDIO=2, PHOTOS=3, PDF=4, FILES=5;
+    static final String[] TITLES={"Home","Video Tools","Audio Tools","Photo Tools","PDF Editing","Utilities","Files"};
+    private static final String[] LABELS={"Home","Video","Audio","Photos","PDF","Utilities","Files"};
+    private static final int[] ICONS={11,6,8,25,24,23,12};
+    static final int HOME=0, VIDEO=1, AUDIO=2, PHOTOS=3, PDF=4, UTILITIES=5, FILES=6;
     private HorizontalScrollView filters;
     private String filter="";
     private final ArrayList<TextView> choices=new ArrayList<>();
@@ -100,7 +100,7 @@ final class Dashboard extends LinearLayout {
             a.gap(this,8);
         }
         makeSections();
-        if(tab==HOME||tab==PHOTOS)buildFilters();
+        if(tab!=HOME)buildFilters();
         list=new ListView(a);list.setDivider(null);list.setDividerHeight(0);list.setClipToPadding(false);
         list.setPadding(0,0,0,a.dp(22));list.setItemsCanFocus(true);
         list.setCacheColorHint(Color.TRANSPARENT);list.setSelector(android.R.color.transparent);
@@ -133,6 +133,14 @@ final class Dashboard extends LinearLayout {
         requestFocus();
     }
 
+    static void styleChip(Main a,TextView button,boolean active){
+        button.setSelected(active);
+        button.setMinWidth(a.dp(54));button.setMinHeight(a.dp(43));
+        button.setGravity(Gravity.CENTER);button.setSingleLine();a.pad(button,15,8);
+        button.setTextColor(active?Appearance.onAccent(a.accent):a.ink);
+        button.setBackground(a.round(active?a.accent:a.panel,22));
+    }
+
     // Filters narrow a page in place. A global search temporarily supersedes the page filter.
     private void buildFilters(){
         ArrayList<String> labels=new ArrayList<>();labels.add("All");
@@ -146,8 +154,7 @@ final class Dashboard extends LinearLayout {
         for(String label:labels){
             String value=label.equals("All")?"":label;
             TextView button=a.text(label,14,a.muted,true);
-            button.setTag(value);button.setGravity(Gravity.CENTER);button.setSingleLine();
-            button.setMinWidth(a.dp(54));button.setMinHeight(a.dp(43));a.pad(button,15,8);
+            button.setTag(value);
             if(!choices.isEmpty())a.gap(strip,7);
             choices.add(button);a.tap(button,()->applyFilter(value));strip.addView(button,WRAP_CONTENT,WRAP_CONTENT);
         }
@@ -160,8 +167,7 @@ final class Dashboard extends LinearLayout {
         filters.setVisibility(a.homeQuery.isBlank()?VISIBLE:GONE);
         for(TextView button:choices){
             boolean active=filter.equals(button.getTag());
-            button.setSelected(active);button.setTextColor(active?Appearance.onAccent(a.accent):a.ink);
-            button.setBackground(a.round(active?a.accent:a.panel,22));
+            styleChip(a,button,active);
             if(active&&filters.getVisibility()==VISIBLE)filters.post(()->{
                 if(filters.isAttachedToWindow()&&button.isSelected())
                     filters.scrollTo(button.getLeft()-(filters.getWidth()-button.getWidth())/2,0);
@@ -246,7 +252,16 @@ final class Dashboard extends LinearLayout {
                     a.reset(Main.tools[i]);a.go(3);a.pick("sources");
                 }));
             }
-            sections.add(new Section(section,"",items));
+            Map<String,List<Entry>> groups=new LinkedHashMap<>();
+            for(Entry e:items){
+                String category=switch(e.id){
+                    case "convert","audio","extract","compress" -> "Convert";
+                    case "speed","reverse" -> "Speed & motion";
+                    default -> "Edit";
+                };
+                groups.computeIfAbsent(category,key->new ArrayList<>()).add(e);
+            }
+            for(var group:groups.entrySet())sections.add(new Section(section,group.getKey(),group.getValue()));
         }
         ArrayList<Entry> photo=new ArrayList<>();
         for(int n=0;n<PhotoActivity.TITLES.length;n++){
@@ -254,7 +269,7 @@ final class Dashboard extends LinearLayout {
             photo.add(new Entry(ToolUsage.photo(n),PhotoActivity.TITLES[n],PhotoActivity.KEYWORDS[n],25,PhotoActivity.COLORS[n],
                     PhotoActivity.help(n),()->a.startActivity(PhotoActivity.intent(a,index,null))));
         }
-        sections.add(new Section(PHOTOS,"",photo));
+        sections.add(new Section(PHOTOS,"Essentials",photo));
         LinkedHashMap<String,List<Entry>> pdf=new LinkedHashMap<>();
         for(String[] row:PdfCatalog.TOOLS){
             String group=row[0];
@@ -338,39 +353,46 @@ final class Dashboard extends LinearLayout {
             if(entries.isEmpty())rows.add(new Line(empty,false,null));
             else tiles(entries);
         }
-        private void home(Set<String> shown){
+        private void home(){
             ArrayList<Entry> pins=new ArrayList<>(),ranked=new ArrayList<>(),recent=new ArrayList<>(),essentials=new ArrayList<>();
             var usage=new ToolUsage(a);
             for(Entry e:catalog.values()){
                 if(usage.pinned(e.id)>0)pins.add(e);
-                else if(usage.count(e.id)>0)ranked.add(e);
+                else if(usage.count(e.id)>=2)ranked.add(e);
+                else if(usage.count(e.id)>0)recent.add(e);
             }
             pins.sort(Comparator.comparingLong(e->usage.pinned(e.id)));
             Comparator<Entry> newest=Comparator.<Entry>comparingLong(e->usage.last(e.id)).reversed();
             ranked.sort(Comparator.<Entry>comparingInt(e->usage.count(e.id)).reversed().thenComparing(newest));
-            int limit=Math.max(4,cols);
+            int limit=Math.max(3,Math.min(6,cols));
             if(ranked.size()>limit){
                 recent.addAll(ranked.subList(limit,ranked.size()));ranked.subList(limit,ranked.size()).clear();
-                recent.sort(newest);recent.subList(Math.min(limit,recent.size()),recent.size()).clear();
             }
-            for(String id:List.of("vedit","photo-edit","aedit","prism-editor.html","convert","photo-convert","extract",
+            recent.sort(newest);recent.subList(Math.min(limit,recent.size()),recent.size()).clear();
+            // A promoted tool should not occupy a second slot in the six Essentials.
+            for(String id:List.of("vedit","aedit","photo-edit","prism-editor.html","convert","photo-convert","extract",
                     "merge-pdf.html","photo-combine","acut","split-pdf.html","compress","audio","join","photo-compress","edit-pdf-text.html")){
                 Entry e=catalog.get(id);
                 if(e!=null&&!pins.contains(e)&&!ranked.contains(e)&&!recent.contains(e))essentials.add(e);
+                if(essentials.size()==6)break;
             }
             homeSection("Pinned tools",pins,"Long-press any tool to pin it here.");
-            homeSection("Frequently used",ranked,"Your most-used tools appear here as you work.");
-            homeSection("Essentials",essentials,null);
-            homeSection("Recently used",recent,null);
-            for(List<Entry> group:List.of(pins,ranked,essentials,recent))
-                for(Entry e:group)shown.add(e.id);
+            homeSection("Frequently used",ranked,"Tools you use often appear here.");
+            homeSection("Recently used",recent,"Open a tool to see it here.");
+            homeSection("Essentials",essentials,"Your essentials are already shown above.");
         }
         void rebuild(){
             rows.clear();
             String query=a.homeQuery.trim().toLowerCase(Locale.ROOT);
             searching=!query.isEmpty();
+            if(!searching&&tab==HOME){home();return;}
+            // Keep the short media catalogs in a single compact grid in the All view.
+            if(!searching&&filter.isEmpty()&&(tab==VIDEO||tab==AUDIO)){
+                ArrayList<Entry> media=new ArrayList<>();
+                for(Section s:sections)if(s.tab==tab)media.addAll(s.tools);
+                tiles(media);return;
+            }
             Set<String> shown=new HashSet<>();
-            if(!searching&&tab==HOME&&filter.isEmpty())home(shown);
             String[] terms=query.split("\\s+");
             int family=-1;
             for(Section s:sections){
@@ -387,7 +409,7 @@ final class Dashboard extends LinearLayout {
                 if(!s.group.isEmpty())rows.add(new Line(s.group,!searching,null));
                 tiles(matches);
             }
-            if(failed&&(tab==HOME||tab==PHOTOS||searching))rows.add(new Line("Some utilities could not load.",false,null));
+            if(failed&&(tab==UTILITIES||tab==PHOTOS||searching))rows.add(new Line("Some utilities could not load.",false,null));
             if(rows.isEmpty())rows.add(new Line("No matching tools",false,null));
         }
         int position(String id){

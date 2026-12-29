@@ -5,7 +5,7 @@ root="$PWD"
 t="${TOOLS:-$root/.cache/tools}"
 kc="${KOTLIN_HOME:-$root/.cache/kotlinc}"
 rip="${RIPPLE_DIR:-$root/.cache/ripple}"
-python3 tests/check_apk.py out/arm64-v8a/Prism-Utility-0.4.1.apk "$rip/app.apk"
+python3 tests/check_apk.py out/arm64-v8a/Prism-Utility-0.4.2.apk "$rip/app.apk"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 curl -fsSL --retry 3 https://repo.maven.apache.org/maven2/org/json/json/20250517/json-20250517.jar -o "$tmp/json.jar"

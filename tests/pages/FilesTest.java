@@ -171,31 +171,36 @@ public final class FilesTest extends Instrumentation {
             else helpButton("Close");
         }
         report.append("PASS: long press previews contain operation-specific descriptions and illustrations.\n");
-        var usage=main.getSharedPreferences("prism_tools",0);
-        if(usage.getInt("uses.av1",0)>0){
-            expect("ranked tool from Files",()->{
-                var list=(ListView)find(root(),v->v instanceof ListView);
-                if(list==null)return false;
-                var adapter=list.getAdapter();
-                for(int i=0;i<adapter.getCount();i++){
-                    View header=adapter.getView(i,null,list);
-                    if(header instanceof TextView h&&"Frequently used".contentEquals(h.getText())){
-                        View row=adapter.getView(i+1,null,list);
-                        return find(row,v->v instanceof ViewGroup g&&g.isClickable())!=null;
-                    }
-                }
-                return false;
-            });
-            report.append("PASS: tools opened from Files contribute to Home usage.\n");
-        }
         report.append("PASS: pin to Home from Files and search, then unpin from Home.\n");
         click("Files");launchShortcut("Join binary files");
-        click("Home");rowClick("Text");
+        click("Home");ranked("Recently used","Join binary files");
+        click("Files");launchShortcut("Join binary files");
+        click("Home");ranked("Frequently used","Join binary files");
+        report.append("PASS: repeated Files visits move the shortcut from Recently used to Frequently used.\n");
+        click("Utilities");rowClick("Text");
         preview("Uppercase","Convert letters to uppercase");helpButton("Close");
         launchShortcut("Uppercase");
         click("Photo Tools");rowClick("Image editing");
         launchShortcut("Rotate");
-        report.append("PASS: Files, Home and Photo Tools opened the selected utility directly.\n");
+        report.append("PASS: Files, Utilities and Photo Tools opened the selected utility directly.\n");
+    }
+    private static void ranked(String group,String title){
+        expect(title+" under "+group,()->{
+            var list=(ListView)find(root(),v->v instanceof ListView);
+            if(list==null)return false;
+            var adapter=list.getAdapter();
+            boolean active=false;
+            int found=0;
+            for(int i=0;i<adapter.getCount();i++){
+                View row=adapter.getView(i,null,list);
+                if(row instanceof TextView h&&h.isAccessibilityHeading())active=group.contentEquals(h.getText());
+                if(find(row,v->v instanceof TextView t&&title.contentEquals(t.getText()))!=null){
+                    if(!active)throw new AssertionError(title+" in wrong Home group");
+                    found++;
+                }
+            }
+            return found==1;
+        });
     }
     private static int top(View v){int[] xy=new int[2];v.getLocationOnScreen(xy);return xy[1];}
     private static int left(View v){int[] xy=new int[2];v.getLocationOnScreen(xy);return xy[0];}
@@ -221,10 +226,11 @@ public final class FilesTest extends Instrumentation {
     }
     private static void fileTools(boolean present){
         expect("inline file tools visibility "+present,()->{
-            View name=find(root(),v->v instanceof TextView t&&"File tools".contentEquals(t.getText()));
+            View name=find(root(),v->v instanceof TextView t&&t.isAccessibilityHeading()&&"File tools".contentEquals(t.getText()));
             if(!present)return name==null&&shortcut("Join binary files")==null;
             if(name==null||name.getHeight()==0||shortcut("Join binary files")==null)return false;
             var grid=(GridView)field(field(main,"browser"),"list");
+            if(!grid.isShown())return true;
             if(grid.getChildCount()==0)return false;
             for(int i=0;i<grid.getChildCount();i++){
                 var card=grid.getChildAt(i);
@@ -233,6 +239,21 @@ public final class FilesTest extends Instrumentation {
             return true;
         });
     }
+    private static View fileFilter(String label){
+        return find(root(),v->v instanceof TextView t&&t.isClickable()&&label.contentEquals(t.getText()));
+    }
+    private static void rootFilter(String label,boolean apply){
+        if(apply)expect("choose "+label,()->{
+            View v=fileFilter(label);
+            return v!=null&&v.performClick();
+        });
+        expect("selected "+label,()->{
+            View v=fileFilter(label);
+            View grid=(View)field(field(main,"browser"),"list");
+            return v!=null&&v.isSelected()&&grid.isShown()!=label.equals("File tools");
+        });
+        fileTools(!label.equals("Storage"));
+    }
     private static void spacing(StringBuilder r){
         for(String tab:new String[]{"All Files","Recent","Exports"}){
             click(tab);geometry();
@@ -240,10 +261,17 @@ public final class FilesTest extends Instrumentation {
             click("Switch to grid");geometry();fileTools(tab.equals("All Files"));
             click("Switch to list");geometry();fileTools(tab.equals("All Files"));
         }
-        click("All Files");
+        click("All Files");rootFilter("All",false);
+        rootFilter("Storage",true);geometry();
+        rootFilter("File tools",true);
+        LayoutShot.save(inst,main,"file-tools-"+inst.mode);
         ui(()->((EditText)field(field(main,"browser"),"search")).setText("Internal"));
         fileTools(false);
-        ui(main::onBackPressed);fileTools(true);
+        expect("file search shows storage",()->fileFilter("File tools")==null&&
+                find(root(),v->v instanceof TextView t&&"Internal storage".contentEquals(t.getText()))!=null);
+        ui(main::onBackPressed);rootFilter("File tools",false);
+        ui(main::onBackPressed);rootFilter("All",false);
+        r.append("PASS: Storage and File tools filtering, file search and Back restore the correct selections.\n");
         if(!inst.mode.equals("spacing-no-access")){
             tapFile("Internal storage");geometry();fileTools(false);tapFile("Download");geometry();
             click("Switch to grid");geometry();click("Switch to list");geometry();

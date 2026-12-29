@@ -167,7 +167,11 @@ public final class LibraryView {
         final ArrayList<Item> all = new ArrayList<>(), shown = new ArrayList<>();
         final String[] sortLabels = {"Newest first", "Oldest first", "Largest first", "Smallest first", "Name A–Z", "Name Z–A"};
         final String[] categories = {"All", "Video", "Audio", "Images", "Documents"};
+        final String[] sections = {"All", "Storage", "File tools"};
+        static final int STORAGE_ONLY=1, TOOLS_ONLY=2;
         final TextView[] chips = new TextView[categories.length];
+        HorizontalScrollView scroller;
+        boolean centerChip;
         final GridView list;
         final FrameLayout body;
         ScrollView storageScroll;
@@ -190,7 +194,10 @@ public final class LibraryView {
             storageY=a.fileState.getInt("storageY",0);
             var chain=a.fileState.getStringArrayList("folders");
             if(chain!=null)for(String json:chain)try{path.add(new Item(new JSONObject(json).getString("uri"),json));}catch(Exception e){path.clear();break;}
-            if(everLocal()&&!Environment.isExternalStorageManager())path.clear();
+            if(everLocal()&&!Environment.isExternalStorageManager()){
+                path.clear();
+                if(tab==ALL)kind=0;
+            }
             grid=prefs.getBoolean("grid",false);
             order=prefs.getInt("order"+tab,tab==ALL?4:prefs.getInt("order",0));
             body=new FrameLayout(a);
@@ -223,7 +230,7 @@ public final class LibraryView {
             search.addTextChangedListener(new TextWatcher() {
                 public void beforeTextChanged(CharSequence t,int start,int count,int after) {}
                 public void onTextChanged(CharSequence t,int start,int before,int count) {}
-                public void afterTextChanged(Editable t) { filter(); }
+                public void afterTextChanged(Editable t) { filter(); scrollToStart(); }
             });
             layout=button("",14);
             layout.setOnClickListener(v -> {
@@ -232,7 +239,9 @@ public final class LibraryView {
                 arrange();
             });
             sort=button("",13);
-            sort.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
+            sort.setMinHeight(dp(43));
+            sort.setMaxWidth(dp(Math.min(180,Math.max(82,a.contentWidth()/3))));
+            sort.setPadding(dp(8),0,dp(8),0);
             sort.setOnClickListener(v -> new AlertDialog.Builder(a).setTitle("Sort files")
                     .setSingleChoiceItems(sortLabels,order,(dialog,n) -> {
                         order=n;
@@ -270,36 +279,54 @@ public final class LibraryView {
         View view() {
             LinearLayout root=row(true);
             root.setPadding(dp(14),dp(4),dp(14),0);
-            storageBar(root);
             LinearLayout bar=row(false);
+            boolean inline=a.contentWidth()>=Math.max(580,Math.round(530*a.getResources().getConfiguration().fontScale));
+            storageBar(root,inline?bar:root);
             bar.addView(search,weight());
             var toggleSize=new LinearLayout.LayoutParams(dp(84),MATCH);
             toggleSize.leftMargin=dp(8);
             bar.addView(layout,toggleSize);
             layout.setBackground(a.round(a.panel,17));
             var searchSize=new LinearLayout.LayoutParams(MATCH,dp(48));
-            searchSize.topMargin=dp(8);
+            if(!inline)searchSize.topMargin=dp(8);
             root.addView(bar,searchSize);
             tools=row(false);
             tools.setPadding(0,dp(8),0,0);
-            HorizontalScrollView scroller=new HorizontalScrollView(a);
+            scroller=new HorizontalScrollView(a){
+                @Override protected void onLayout(boolean changed,int l,int t,int r,int b){
+                    super.onLayout(changed,l,t,r,b);
+                    if(changed||centerChip){
+                        centerChip=false;
+                        TextView chip=chips[kind];
+                        scrollTo(chip.getLeft()-(getWidth()-chip.getWidth())/2,0);
+                    }
+                }
+            };
+            scroller.setContentDescription("File categories");
             scroller.setHorizontalScrollBarEnabled(false);
             LinearLayout filters=row(false);
-            scroller.addView(filters,WRAP,MATCH);
+            scroller.addView(filters,WRAP,WRAP);
             for (int i=0;i<chips.length;i++) {
                 int index=i;
                 chips[i]=button(categories[i],14);
-                chips[i].setOnClickListener(v -> { kind=index; filter(); list.setSelection(0); });
-                chips[i].setPadding(dp(12),0,dp(12),0);
-                filters.addView(chips[i],WRAP,MATCH);
+                a.tap(chips[i],()->{
+                    search.clearFocus();
+                    a.getSystemService(android.view.inputmethod.InputMethodManager.class)
+                            .hideSoftInputFromWindow(search.getWindowToken(),0);
+                    kind=index;filter();scrollToStart();
+                });
+                var chipSize=new LinearLayout.LayoutParams(WRAP,WRAP);
+                if(i>0)chipSize.setMarginStart(dp(7));
+                filters.addView(chips[i],chipSize);
             }
-            tools.addView(scroller,weight());
-            tools.addView(sort,dp(117),MATCH);
-            root.addView(tools,MATCH,dp(48));
+            tools.addView(scroller,new LinearLayout.LayoutParams(0,WRAP,1));
+            var sortSize=new LinearLayout.LayoutParams(WRAP,WRAP);
+            sortSize.setMarginStart(dp(7));
+            tools.addView(sort,sortSize);
+            root.addView(tools,MATCH,WRAP);
             arrangeBody();
             var bodySize=new LinearLayout.LayoutParams(MATCH,0,1);
-            // The category row is optional. Keep the same minimum gap above
-            // the file cards even when the filters are hidden.
+            // Keep the same gap when a storage search temporarily hides the filters.
             bodySize.topMargin=dp(12);
             root.addView(body,bodySize);
             root.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
@@ -353,7 +380,7 @@ public final class LibraryView {
             toolWidth=width;
             fileTools=Dashboard.fileTools(a,width/a.getResources().getDisplayMetrics().density);
             storageContent.addView(fileTools,MATCH,WRAP);
-            fileTools.setVisibility(kind==0&&search.length()==0?View.VISIBLE:View.GONE);
+            fileTools.setVisibility(kind!=STORAGE_ONLY&&search.length()==0?View.VISIBLE:View.GONE);
         }
 
         int columns(int w) { return grid ? Math.max(2, Math.min(9,(w-dp(18))/dp(164))) : 1; }
@@ -392,19 +419,28 @@ public final class LibraryView {
         void resume(){
             if(!attached)return;
             boolean now=Environment.isExternalStorageManager();
-            if(everLocal()&&!now)path.clear();
+            if(everLocal()&&!now){
+                path.clear();
+                if(tab==ALL)kind=0;
+            }
             if(tab==ALL||permission!=now)reload();
         }
         boolean everLocal(){return !root()&&SharedFiles.AUTHORITY.equals(folder().uri.getAuthority());}
+        void scrollToStart(){
+            selection++;list.setSelection(0);storageY=0;
+            if(storageScroll!=null)storageScroll.scrollTo(0,0);
+        }
         void resetFilters(){
-            selection++;kind=0;search.setText("");restore=0;list.setSelection(0);
-            storageY=0;if(storageScroll!=null)storageScroll.scrollTo(0,0);
+            kind=0;restore=0;
+            if(search.length()!=0)search.setText("");
+            else{filter();scrollToStart();}
         }
         void switchTo(int section){
             tab=section;order=prefs.getInt("order"+tab,tab==ALL?4:0);resetFilters();reload();
         }
         boolean back(){
-            if(search.length()>0||kind!=0){resetFilters();return true;}
+            if(search.length()>0){search.setText("");return true;}
+            if(kind!=0){resetFilters();return true;}
             if(tab==ALL&&!root()){path.remove(path.size()-1);resetFilters();reload();return true;}
             return false;
         }
@@ -473,7 +509,7 @@ public final class LibraryView {
             return FileHistory.metadata(uri,name,DocumentsContract.Document.MIME_TYPE_DIR,0,0)
                 .put("folder",true).put("tree",tree);
         }
-        void storageBar(LinearLayout root){
+        void storageBar(LinearLayout root,LinearLayout actions){
             var nav=row(false);nav.setBackground(a.round(a.panel,19));nav.setPadding(dp(4),dp(4),dp(4),dp(4));
             for(int i=0;i<titles.length;i++){
                 final int n=i;
@@ -487,13 +523,18 @@ public final class LibraryView {
             var pickOne=button("Choose file",14);pickOne.setOnClickListener(v->pick(false));
             var pickTree=button("Add folder",14);pickTree.setOnClickListener(v->pick(true));
             locations.addView(pickOne,weight());locations.addView(pickTree,weight());
-            root.addView(locations,MATCH,dp(44));
             up=button("",15);up.setGravity(Gravity.CENTER_VERTICAL);
             up.setContentDescription("Up one folder");up.setOnClickListener(v->{
                 if(!root())path.remove(path.size()-1);
                 resetFilters();reload();
             });
-            root.addView(up,MATCH,dp(46));
+            // Share the search row on a wide device to leave more room for file cards.
+            for(View control:List.of(locations,up)){
+                boolean inline=actions!=root;
+                var params=new LinearLayout.LayoutParams(inline?dp(Math.min(350,a.contentWidth()*45/100)):MATCH,dp(44));
+                if(inline)params.setMarginEnd(dp(8));
+                actions.addView(control,params);
+            }
         }
         void updateTabs(){
             arrangeBody();
@@ -502,7 +543,6 @@ public final class LibraryView {
                 tabs[i].setBackground(active?a.round(a.soft,16):null);
                 tabs[i].setTextColor(active?a.accent:a.muted);tabs[i].setSelected(active);
             }
-            tools.setVisibility((tab==ALL&&root())||a.getResources().getConfiguration().screenHeightDp<480?View.GONE:View.VISIBLE);
             locations.setVisibility(tab==ALL&&root()?View.VISIBLE:View.GONE);
             up.setVisibility(tab==ALL&&!root()?View.VISIBLE:View.GONE);
             if(!root())up.setText("‹   "+folder().name);
@@ -590,17 +630,34 @@ public final class LibraryView {
             });
         }
         void filter() {
-            sort.setText(sortLabels[order]+"  ▾");
+            boolean storage=storageScroll!=null;
+            String[] labels=storage?sections:categories;
+            if(kind<0||kind>=labels.length)kind=0;
+            // Search always matches file and folder names. Clearing it brings back the
+            // selected root section, including the tools-only view.
+            boolean searching=search.length()!=0;
+            boolean toolsOnly=storage&&!searching&&kind==TOOLS_ONLY;
+            tools.setVisibility(storage&&searching?View.GONE:View.VISIBLE);
+            layout.setVisibility(toolsOnly?View.GONE:View.VISIBLE);
+            list.setVisibility(toolsOnly?View.GONE:View.VISIBLE);
+            sort.setVisibility(storage?View.GONE:View.VISIBLE);
+            String sortLabel=sortLabels[order]+"  ▾";
+            sort.setText(sort.getPaint().measureText(sortLabel)>sort.getMaxWidth()-dp(16)?"Sort  ▾":sortLabel);
+            sort.setContentDescription("Sort files, "+sortLabels[order]);
             for (int i=0;i<chips.length;i++) {
-                chips[i].setTextColor(kind==i ? a.accent : a.muted);
-                chips[i].setBackground(kind==i ? a.round(a.soft,22) : null);
-                chips[i].setSelected(kind==i);
+                TextView chip=chips[i];
+                chip.setVisibility(i<labels.length?View.VISIBLE:View.GONE);
+                if(i>=labels.length)continue;
+                if(!labels[i].contentEquals(chip.getText()))chip.setText(labels[i]);
+                if(i==kind&&!chip.isSelected())centerChip=true;
+                Dashboard.styleChip(a,chip,i==kind);
             }
+            if(centerChip)scroller.requestLayout();
             String query=search.getText().toString().trim().toLowerCase(Locale.ROOT);
-            if(fileTools!=null)fileTools.setVisibility(kind==0&&search.length()==0?View.VISIBLE:View.GONE);
+            if(fileTools!=null)fileTools.setVisibility(kind!=STORAGE_ONLY&&!searching?View.VISIBLE:View.GONE);
             shown.clear();
             for (Item item : all) {
-                if(kind!=0&&!item.directory&&item.group!=kind)continue;
+                if(!storage&&kind!=0&&!item.directory&&item.group!=kind)continue;
                 if (item.name.toLowerCase(Locale.ROOT).contains(query)) shown.add(item);
             }
             Comparator<Item> cmp;
@@ -611,7 +668,7 @@ public final class LibraryView {
             shown.sort((x,y)->x.directory!=y.directory?(x.directory?-1:1):
                     x.directory?x.name.compareToIgnoreCase(y.name):files.compare(x,y));
             notifyDataSetChanged();
-            blank.setVisibility(shown.isEmpty() ? View.VISIBLE : View.GONE);
+            blank.setVisibility(shown.isEmpty()&&!toolsOnly ? View.VISIBLE : View.GONE);
             if (shown.isEmpty()) {
                 boolean filtered=kind!=0||search.length()>0;
                 action.setVisibility(loading?View.GONE:View.VISIBLE);

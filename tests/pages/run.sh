@@ -33,7 +33,7 @@ adb shell mkdir -p /sdcard/Download
 adb push out/samples/* /sdcard/Download/
 failed=0
 adb shell am instrument -w com.plasticbuild.prism.pages/.PagesTest | tee out/pages.log || failed=1
-grep -q 'PASS: all six' out/pages.log || failed=1
+grep -q 'PASS: all seven' out/pages.log || failed=1
 check_swipe_navigation(){
     local log="out/swipe-$1.log"
     timeout 90 adb shell am instrument -w com.plasticbuild.prism.pages/.SwipeTest | tee "$log" || failed=1
