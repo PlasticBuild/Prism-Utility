@@ -16,29 +16,30 @@ final class MediaEditor {
     static void controls(Main a) {
         boolean video="vedit".equals(a.tool);
         Media first=a.media.get(a.sources.get(0));
-        a.title("Timeline");
-        a.trim(first);
+        boolean multi=a.studio.active();
+        if(!multi){a.title("Timeline");a.trim(first);a.controlsPane();}
+        a.title(multi?"Master controls":"Adjustments");
         a.select("Playback speed","speed","0.25 0.5 0.75 1 1.25 1.5 2 3 4 custom");
         if (video) {
             a.group("Frame & motion",()->{
-                a.row("Crop",a.val("crop","Full frame"),()->{
+                if(!multi)a.row("Crop",a.val("crop","Full frame"),()->{
                     if(first==null || first.input.width==0) a.toast("Wait for the video to load.");
                     else Timeline.crop(a,Uri.parse(a.sources.get(0)),first.input.width,first.input.height,a.opts,a::refresh);
                 });
                 a.select("Rotation","rotate","auto 90 -90 180 custom");
                 a.select("Flip","flip","auto horizontal vertical both");
-                a.toggle("Stretch to fit","stretch",false);
-                a.toggle("Interpolate motion","smooth",false);
+                if(a.expanded)a.toggle("Stretch to fit","stretch",false);
+                if(a.expanded)a.toggle("Interpolate motion","smooth",false);
             });
             a.group("Color & effects",()->{
                 a.select("Look","look","auto mono sepia warm cool vivid negative");
                 slider(a,"Brightness","brightness",-1,1,0,0.01,"");
                 slider(a,"Contrast","contrast",0,3,1,0.01,"");
                 slider(a,"Saturation","saturation",0,3,1,0.01,"");
-                slider(a,"Gamma","gamma",0.1,5,1,0.05,"");
-                slider(a,"Hue","hue",-180,180,0,1,"°");
-                slider(a,"Sharpness","sharpen",0,3,0,0.05,"");
-                slider(a,"Blur","blur",0,30,0,0.25,"");
+                if(a.expanded)slider(a,"Gamma","gamma",0.1,5,1,0.05,"");
+                if(a.expanded)slider(a,"Hue","hue",-180,180,0,1,"°");
+                if(a.expanded)slider(a,"Sharpness","sharpen",0,3,0,0.05,"");
+                if(a.expanded)slider(a,"Blur","blur",0,30,0,0.25,"");
                 a.toggle("Vignette","vignette",false);
             });
             a.group("Text overlay",()->{
@@ -70,14 +71,14 @@ final class MediaEditor {
             slider(a,"Bass","bass",-18,18,0,0.5," dB");
             slider(a,"Midrange","mids",-18,18,0,0.5," dB");
             slider(a,"Treble","treble",-18,18,0,0.5," dB");
-            a.select("Low cut (Hz)","highpass","auto 40 60 80 100 120 150 200 custom");
+            if(a.expanded)a.select("Low cut (Hz)","highpass","auto 40 60 80 100 120 150 200 custom");
             a.toggle("Reduce background noise","denoise",false);
-            a.toggle("Compress dynamic range","compressor",false);
+            if(a.expanded)a.toggle("Compress dynamic range","compressor",false);
             a.toggle("Normalize loudness","normalize",false);
-            if("true".equals(a.opts.get("normalize")))slider(a,"Target loudness","lufs",-35,-5,-16,0.5," LUFS");
-            a.toggle("Limit peaks","limiter",false);
+            if(a.expanded&&"true".equals(a.opts.get("normalize")))slider(a,"Target loudness","lufs",-35,-5,-16,0.5," LUFS");
+            a.toggle("Limit peaks","limiter",multi);
         });
-        a.group("Mix a second track",()->{
+        if(!multi)a.group("Mix a second track",()->{
             a.attach("Music or voice-over","externalAudio");
             if(a.opts.containsKey("externalAudio")){
                 a.toggle("Replace original audio","replaceMusic",false);
@@ -89,7 +90,7 @@ final class MediaEditor {
             }
         });
         if(video)a.group("Audio & tracks",()->a.audioSettings(first,false));
-        a.row("Reset edits","Reset",()->a.choose("Reset edits and output settings?",
+        a.row(multi?"Reset master controls":"Reset edits","Reset",()->a.choose("Reset edits and output settings?",
                 new String[]{"Reset and keep source files"},i->{a.defaults();a.section="";a.refresh();}));
     }
 

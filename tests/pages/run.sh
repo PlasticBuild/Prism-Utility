@@ -23,6 +23,9 @@ for i in range(3):
 doc.save("prism-sample.pdf")
 ff=[imageio_ffmpeg.get_ffmpeg_exe(),'-loglevel','error','-y','-f','lavfi','-i','sine=duration=1:sample_rate=48000']
 subprocess.run(ff+['prism-sample.wav'],check=True)
+for name,hz in [('tone',880),('high',1320)]:
+    subprocess.run(ff[:-1]+[f'sine=frequency={hz}:duration=1:sample_rate=48000',f'prism-{name}.wav'],check=True)
+subprocess.run(ff[:-1]+['color=red:s=192x108:r=8:d=1','-c:v','libx264','prism-red.mp4'],check=True)
 subprocess.run(ff+['-f','lavfi','-i','testsrc2=s=192x108:r=8:d=1','-c:v','libx264','-c:a','aac','prism-sample.mp4'],check=True)
 PY
 )
@@ -30,7 +33,7 @@ adb shell mkdir -p /sdcard/Download
 adb push out/samples/* /sdcard/Download/
 failed=0
 adb shell am instrument -w com.plasticbuild.prism.pages/.PagesTest | tee out/pages.log || failed=1
-grep -q 'PASS: all six' out/pages.log || failed=1
+grep -q 'PASS: all seven' out/pages.log || failed=1
 check_swipe_navigation(){
     local log="out/swipe-$1.log"
     timeout 90 adb shell am instrument -w com.plasticbuild.prism.pages/.SwipeTest | tee "$log" || failed=1
@@ -42,7 +45,7 @@ sleep 2
 check_swipe_navigation phone
 adb shell wm size 480x800
 sleep 2
-for mode in files av1 pine photos editors pdf wide spacing-wide spacing-phone spacing-compact spacing-no-access appearance help pdf-theme;do
+for mode in files av1 pine photos editors mix fold pdf wide spacing-wide spacing-phone spacing-compact spacing-no-access appearance help pdf-theme;do
     if [[ "$mode" == wide ]];then adb shell wm size 1200x900; sleep 2; check_swipe_navigation wide;fi
     case "$mode" in
         spacing-phone) adb shell wm size 411x1050; adb shell settings put system font_scale 1.3; sleep 2;;

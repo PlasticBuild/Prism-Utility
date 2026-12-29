@@ -54,7 +54,7 @@ public final class PhotoActivity extends Activity {
     private volatile boolean closed;
     private int mode,format,layout,gap,selected,quality=92,background=Color.WHITE;
     private int bg,panel,soft,ink,muted,accent;
-    private boolean saving,ready;
+    private boolean saving,ready,advanced;
     private ImageView preview;
     private TextView status,save;
     private PhotoEditor editor;
@@ -64,6 +64,7 @@ public final class PhotoActivity extends Activity {
     @Override protected void onCreate(Bundle state){
         super.onCreate(state);
         getWindow().setDecorFitsSystemWindows(false);
+        advanced=state==null?getSharedPreferences("settings",0).getBoolean("advanced",false):state.getBoolean("advanced");
         mode=getIntent().getIntExtra("mode",EDIT);
         if(mode==EDIT)editor=new PhotoEditor(this,this::schedule);
         if(mode==COMBINE)format=1;
@@ -80,7 +81,7 @@ public final class PhotoActivity extends Activity {
     }
     @Override protected void onSaveInstanceState(Bundle out){
         super.onSaveInstanceState(out);
-        out.putInt("format",format);out.putInt("layout",layout);out.putInt("gap",gap);
+        out.putBoolean("advanced",advanced);out.putInt("format",format);out.putInt("layout",layout);out.putInt("gap",gap);
         out.putInt("quality",quality);out.putInt("background",background);out.putInt("selected",selected);
         out.putParcelableArrayList("sources",new ArrayList<>(sources));
         if(editor!=null)editor.save(out);
@@ -228,33 +229,37 @@ public final class PhotoActivity extends Activity {
         panel=light?Color.WHITE:black?0xff151517:0xff2b2b30;
         soft=light?0xffe9e6f8:0xff393841;ink=light?0xff222130:0xfff4f3f8;muted=light?0xff625e71:0xffb7b6c2;
         Configuration cfg=getResources().getConfiguration();
-        boolean wide=cfg.screenWidthDp>=730;
+        boolean wide=cfg.screenWidthDp>=Math.max(720,Math.round(635*cfg.fontScale));
         LinearLayout root=box(false);root.setBackgroundColor(bg);setContentView(root);
         int bars=WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS|WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS;
         if(getWindow().getInsetsController()!=null)getWindow().getInsetsController().setSystemBarsAppearance(light?bars:0,bars);
         root.setOnApplyWindowInsetsListener((v,insets)->{
             Insets z=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
-            int edge=Math.max(dp(14),(v.getWidth()-dp(1120))/2);
+            int edge=Math.max(dp(14),(v.getWidth()-dp(wide?1540:780))/2);
             v.setPadding(Math.max(z.left,edge),z.top,Math.max(z.right,edge),z.bottom);return insets;
         });root.requestApplyInsets();
         LinearLayout head=box(true);head.setPadding(0,dp(8),0,dp(8));
         TextView back=button("‹",false,this::onBackPressed);back.setTextSize(22);back.setContentDescription("Back");
         head.addView(back,dp(46),dp(46));space(head,12);
         TextView heading=text(TITLES[mode],22,ink,true);heading.setAccessibilityHeading(true);head.addView(heading,fill());
+        if(mode==EDIT){
+            TextView details=button(advanced?"Advanced":"Basic",false,()->{advanced=!advanced;refresh();});
+            details.setContentDescription("Switch editing mode");details.setTextSize(13);head.addView(details);
+        }
         root.addView(head,MATCH_PARENT,WRAP_CONTENT);
         LinearLayout stage=box(wide);
         root.addView(stage,new LinearLayout.LayoutParams(MATCH_PARENT,0,1));
         LinearLayout display=box(false);
         preview=new ImageView(this);preview.setContentDescription("Photo preview");
         preview.setScaleType(ImageView.ScaleType.FIT_CENTER);preview.setBackground(shape(panel,18));preview.setClipToOutline(true);
-        if(editor!=null)editor.attach(preview);
+        if(editor!=null){editor.advanced=advanced;editor.attach(preview);}
         int height=dp(Math.min(335,Math.max(86,cfg.screenHeightDp/3)));
         if(wide)display.addView(preview,new LinearLayout.LayoutParams(MATCH_PARENT,0,1));
         else display.addView(preview,MATCH_PARENT,height);
         status=text("",13,muted,false);status.setGravity(Gravity.CENTER);status.setPadding(0,dp(6),0,dp(6));
         status.setMaxLines(3);status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         display.addView(status,MATCH_PARENT,WRAP_CONTENT);
-        if(wide)stage.addView(display,new LinearLayout.LayoutParams(0,MATCH_PARENT,1.15f));
+        if(wide)stage.addView(display,new LinearLayout.LayoutParams(0,MATCH_PARENT,cfg.screenWidthDp>=1150?1.75f:1.22f));
         else stage.addView(display,MATCH_PARENT,WRAP_CONTENT);
         space(stage,wide?20:2);
         scroller=new ScrollView(this);scroller.setFillViewport(false);

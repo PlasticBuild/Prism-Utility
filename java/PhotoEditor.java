@@ -15,6 +15,7 @@ import static android.view.ViewGroup.LayoutParams.*;
 
 /** Edits use normalized positions. Preview and export always start from the original. */
 final class PhotoEditor {
+    boolean advanced;
     private static final int TURN=0,FLIP=1,RATIO=2,ZOOM=3,PAN_X=4,PAN_Y=5,
         EV=6,LIGHT=7,CONTRAST=8,SAT=9,HUE=10,TEMP=11,VIGNETTE=12,LOOK=13,
         FONT=14,TX=15,TY=16,INK=17,BOLD=18,WIDTH=19,HEIGHT=20;
@@ -298,8 +299,8 @@ final class PhotoEditor {
             case 1 -> {
                 slider("Exposure",EV,-30,30," EV");slider("Brightness",LIGHT,-100,100,"");
                 slider("Contrast",CONTRAST,-100,100,"");slider("Saturation",SAT,-100,100,"");
-                slider("Hue",HUE,-180,180,"°");slider("Warmth",TEMP,-100,100,"");
-                slider("Vignette",VIGNETTE,0,100,"%");
+                if(advanced){slider("Hue",HUE,-180,180,"°");slider("Warmth",TEMP,-100,100,"");}
+                if(advanced)slider("Vignette",VIGNETTE,0,100,"%");
             }
             case 2 -> choices(LOOKS,LOOK);
             case 3 -> {
@@ -308,7 +309,7 @@ final class PhotoEditor {
                     button(line,"Remove",false,()->update(new Edit(v,"",current.strokes)));
                     root.addView(label("Tap the photo to move the text.",muted,false));
                     palette(false);button(row(),"Bold",v[BOLD]==1,()->set(BOLD,1-v[BOLD]));
-                    slider("Text size",FONT,2,40,"%");slider("Horizontal position",TX,0,100,"%");slider("Vertical position",TY,0,100,"%");
+                    slider("Text size",FONT,2,40,"%");if(advanced){slider("Horizontal position",TX,0,100,"%");slider("Vertical position",TY,0,100,"%");}
                 }
             }
             case 4 -> {

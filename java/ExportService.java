@@ -135,7 +135,13 @@ public final class ExportService extends Service {
         JSONObject opts=new JSONObject(intent.getStringExtra("options"));
         Map<String,String> base=new HashMap<>();
         for(Iterator<String> it=opts.keys();it.hasNext();){String k=it.next();base.put(k,opts.getString(k));}
-        boolean preview=yes(base,"preview"),join=joins(tool),aud=audio(tool);
+        String timeline=intent.getStringExtra("timeline");
+        Tracks project=timeline==null?null:TrackStudio.decode(timeline);
+        if(project!=null){
+            if(!tool.matches("vedit|aedit")||project.video!=tool.equals("vedit"))throw new IOException("Incorrect editor for project");
+            TrackStudio.clean(base);
+        }
+        boolean preview=yes(base,"preview"),join=joins(tool)||project!=null,aud=audio(tool);
         if(uris==null||uris.isEmpty())throw new IOException("Select a source file.");
         base.values().removeIf(value -> value==null || value.trim().isEmpty());
         String format=base.getOrDefault("format",aud?"mp3":"mp4").trim().toLowerCase(Locale.ROOT);
@@ -161,7 +167,8 @@ public final class ExportService extends Service {
                     if(join)for(int j=1;j<uris.size();j++)inputs.add(load(files,uris.get(j),dir).input);
                     if(tool.equals("intro")&&p.containsKey("outro"))inputs.add(load(files,p.get("outro"),dir).input);
                     for(String k:new String[]{"externalAudio","externalSub"})if(p.containsKey(k))p.put(k,load(files,p.get(k),dir).input.path);
-                    if(tool.equals("vedit"))MediaEditor.prepare(p,dir,main.input);
+                    if(project!=null)project.validate(inputs);
+                    if(tool.equals("vedit"))MediaEditor.prepare(p,dir,project==null?main.input:project.canvas(inputs));
                     String ext=preview?(aud?"m4a":"mp4"):p.get("format");
                     if(ext.equals("alac"))ext="m4a";
                     String name=clean(p.getOrDefault("name",main.name.replaceFirst("\\.[^.]+$","")+" • "+Main.label(tool)));
@@ -185,7 +192,7 @@ public final class ExportService extends Service {
                         File dest=new File(dir,"render."+ext);
                         double start=(i+(double)j/parts)/count,scale=1.0/parts/count;
                         long then=SystemClock.elapsedRealtime();
-                        render(tool,inputs,main,options,dest,x->update(start+scale*.96*x));
+                        render(tool,inputs,main,options,dest,x->update(start+scale*.96*x),project);
                         check();
                         if(dest.length()<1)throw new IOException("The encoder returned an empty file.");
                         if(preview){File f=new File(getCacheDir(),"preview."+ext);if(!dest.renameTo(f))throw new IOException("Preview unavailable");previewPath=f.getAbsolutePath();}
@@ -206,13 +213,17 @@ public final class ExportService extends Service {
     static void clear(File dir){File[] fs=dir.listFiles();if(fs!=null)for(File f:fs)f.delete();}
     Media load(List<Media> files,String uri,File dir)throws Exception{check();Media m=Media.open(this,Uri.parse(uri),dir);files.add(m);check();return m;}
     void render(String tool,List<Commands.Input> ins,Media m,Map<String,String> p,File dest,DoubleConsumer report)throws Exception{
-        Commands.Input in=ins.get(0);
+        render(tool,ins,m,p,dest,report,null);
+    }
+    void render(String tool,List<Commands.Input> ins,Media m,Map<String,String> p,File dest,DoubleConsumer report,Tracks project)throws Exception{
+        Commands.Input in=project==null?ins.get(0):project.canvas(ins);
         boolean aud=audio(tool),preview=yes(p,"preview"),mute=yes(p,"mute")||"none".equals(p.get("acodec"));
         String f=p.get("format"),requested=p.getOrDefault("vcodec","auto"),ac=p.getOrDefault("acodec","auto");
         double length=0;for(Commands.Input input:ins)length+=input.duration;
+        if(project!=null)length=in.duration-(preview?d(p,"previewFrom",0):0);
         if(p.containsKey("ranges")){length=0;for(double[] r:Commands.ranges(p.get("ranges"),in.duration,yes(p,"remove"))) length+=r[1]-r[0];}
         if(tool.equals("speed")||tool.equals("vedit")||aud)length/=d(p,"speed",tool.equals("speed")?.5:1);
-        if(preview){length=length>0?Math.min(length,5):5;p.remove("tenbit");p.remove("hdr");p.remove("vbitrate");p.remove("samplefmt");}
+        if(preview){length=length>0?Math.min(length,project==null?5:d(p,"previewSeconds",5)):5;p.remove("tenbit");p.remove("hdr");p.remove("vbitrate");p.remove("samplefmt");}
         int w=n(p,"width",0),h=n(p,"height",0);
         if(h>0&&w==0)w=(int)Math.round((double)in.width*h/Math.max(1,in.height)/2)*2;
         if(w>0&&h==0)h=(int)Math.round((double)in.height*w/Math.max(1,in.width)/2)*2;
@@ -292,7 +303,7 @@ public final class ExportService extends Service {
                     if("av1".equals(vc))route=av1Route(p,true);
                 }
             }
-            ff(Commands.build(tool,ins,p,dest.getPath()),length,report);
+            ff(Commands.build(tool,ins,p,dest.getPath(),project),length,report);
             // Average-bitrate encoding is approximate. Retry an overshoot once
             // and keep the smaller successful export, including its audio.
             if(target>0&&dest.length()>target*1024&&plan[1]>64&&length>0){
@@ -304,7 +315,7 @@ public final class ExportService extends Service {
                 route="Adjusting output size";
                 p.put("vbitrate",""+lower);
                 try{
-                    ff(Commands.build(tool,ins,p,retry.getPath()),length,report);
+                    ff(Commands.build(tool,ins,p,retry.getPath(),project),length,report);
                     if(retry.length()>0&&retry.length()<dest.length())retry.renameTo(dest);
                 }catch(IOException ignored){check();}
                 finally{retry.delete();route=firstRoute;}

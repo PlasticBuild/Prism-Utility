@@ -14,10 +14,10 @@ import static android.view.ViewGroup.LayoutParams.*;
 
 /** Each tab has its own scroll position. A search can find a tool on any tab. */
 final class Dashboard extends LinearLayout {
-    static final String[] TITLES={"Video Tools","Audio Tools","Photo Tools","PDF Editing","Pine Tools","Files"};
-    private static final String[] LABELS={"Video","Audio","Photos","PDF","Pine","Files"};
-    private static final int[] ICONS={6,8,25,24,23,12};
-    static final int VIDEO=0, AUDIO=1, PHOTOS=2, PDF=3, PINE=4, FILES=5;
+    static final String[] TITLES={"Home","Video Tools","Audio Tools","Photo Tools","PDF Editing","Pine Tools","Files"};
+    private static final String[] LABELS={"Home","Video","Audio","Photos","PDF","Pine","Files"};
+    private static final int[] ICONS={11,6,8,25,24,23,12};
+    static final int HOME=0, VIDEO=1, AUDIO=2, PHOTOS=3, PDF=4, PINE=5, FILES=6;
     private static final String[] PINE_GROUPS={"Image editing","Image effects","Image analysis","Generators","Files","Text","Lists","Code & data","Numbers & dates","Colors","Random"};
     private final Main a;
     private final int tab;
@@ -25,34 +25,50 @@ final class Dashboard extends LinearLayout {
     private final EditText search;
     private final CatalogAdapter adapter;
     private final ArrayList<Section> sections=new ArrayList<>();
-    private record Entry(String title,String keywords,int glyph,int color,ToolHelp.Info help,Runnable launch){}
+    private final LinkedHashMap<String,Entry> catalog=new LinkedHashMap<>();
+    private record Entry(String id,String title,String keywords,int glyph,int color,ToolHelp.Info help,Runnable launch){}
     private record Section(int tab,String group,List<Entry> tools){}
     private record Line(String title,boolean major,List<Entry> entries){}
     private boolean failed;
 
     static View navigation(Main a){
         int current=a.page==1?FILES:a.catalogTab;
-        boolean expanded=a.wide>=840 && a.getResources().getConfiguration().fontScale<=1.25f;
-        LinearLayout nav=a.box(true);
+        boolean expanded=!a.rail&&a.contentWidth()>=900 && a.getResources().getConfiguration().fontScale<=1.25f;
+        boolean compact=!a.rail&&a.contentWidth()<48*LABELS.length+8;
+        LinearLayout nav=a.box(!a.rail);
+        if(a.rail)nav.setGravity(Gravity.CENTER_HORIZONTAL|Gravity.CENTER_VERTICAL);
         nav.setBackgroundColor(a.panel);a.pad(nav,expanded?12:4,6);
         for(int i=0;i<LABELS.length;i++){
             final int destination=i;
             boolean active=i==current;
             int tint=active?a.accent:a.muted;
             LinearLayout item=a.box(expanded);item.setGravity(Gravity.CENTER);
-            item.setMinimumHeight(a.dp(expanded?48:52));
+            item.setMinimumHeight(a.dp(a.rail?68:expanded?48:52));
             item.setSelected(active);item.setContentDescription(TITLES[i]);
             FrameLayout icon=new FrameLayout(a);
             icon.addView(new Glyph(a,ICONS[i],tint),new FrameLayout.LayoutParams(a.dp(23),a.dp(23),Gravity.CENTER));
             if(active)(expanded?item:icon).setBackground(a.round(Appearance.mix(a.panel,a.accent,a.light?.13f:.22f),24));
-            item.addView(icon,a.dp(expanded?28:Math.max(32,Math.min(54,(a.wide-8)/LABELS.length-6))),a.dp(30));
+            item.addView(icon,a.dp(a.rail?56:expanded?28:Math.max(35,Math.min(54,(a.contentWidth()-8)/LABELS.length-6))),a.dp(a.rail?36:30));
             a.gap(item,expanded?7:3);
-            TextView caption=a.text(expanded&&(i==PDF||i==PINE)?TITLES[i]:LABELS[i],expanded?14:12,active?a.ink:a.muted,active);
+            TextView caption=a.text(LABELS[i],expanded?14:a.rail?13:12,active?a.ink:a.muted,active);
             caption.setGravity(Gravity.CENTER);caption.setSingleLine();caption.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-            caption.setAutoSizeTextTypeUniformWithConfiguration(9,expanded?14:12,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+            caption.setAutoSizeTextTypeUniformWithConfiguration(9,expanded?14:a.rail?13:12,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+            caption.setEllipsize(android.text.TextUtils.TruncateAt.END);
             item.addView(caption,expanded?WRAP_CONTENT:MATCH_PARENT,a.dp(expanded?26:20));
             a.tap(item,()->a.selectTab(destination));
-            nav.addView(item,a.weight());
+            if(a.rail)nav.addView(item,MATCH_PARENT,a.dp(76));
+            else if(compact)nav.addView(item,a.dp(50),WRAP_CONTENT);
+            else nav.addView(item,a.weight());
+        }
+        if(compact){
+            HorizontalScrollView strip=new HorizontalScrollView(a);
+            strip.setHorizontalScrollBarEnabled(false);strip.setBackgroundColor(a.panel);
+            strip.addView(nav,WRAP_CONTENT,WRAP_CONTENT);
+            strip.post(()->{
+                View selected=nav.getChildAt(current);
+                strip.scrollTo(selected.getLeft()-(strip.getWidth()-selected.getWidth())/2,0);
+            });
+            return strip;
         }
         return nav;
     }
@@ -84,7 +100,18 @@ final class Dashboard extends LinearLayout {
         list.setPadding(0,0,0,a.dp(22));list.setItemsCanFocus(true);
         list.setCacheColorHint(Color.TRANSPARENT);list.setSelector(android.R.color.transparent);
         addView(list,new LayoutParams(MATCH_PARENT,0,1));
-        makeSections();adapter=new CatalogAdapter();list.setAdapter(adapter);
+        makeSections();
+        for(Section section:sections)for(Entry e:section.tools)catalog.putIfAbsent(e.id,e);
+        // AV1 is an additional shortcut in the Files picker. It can be pinned too.
+        catalog.put("av1",new Entry("av1","Convert to AV1","",0,ToolColors.AV1,ToolHelp.media(11),()->{
+            a.reset("convert");a.av1Profile();a.go(3);a.pick("sources");
+        }));
+        adapter=new CatalogAdapter();list.setAdapter(adapter);
+        list.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
+            if(r-l>0&&r-l!=or-ol)list.post(()->{
+                if(list.isAttachedToWindow())adapter.resize(list.getWidth()/getResources().getDisplayMetrics().density);
+            });
+        });
         restorePosition();heading.setText(adapter.searching?"Search results":TITLES[tab]);
         search.addTextChangedListener(new TextWatcher(){
             public void beforeTextChanged(CharSequence s,int start,int count,int after){}
@@ -108,6 +135,10 @@ final class Dashboard extends LinearLayout {
     }
     void clearSearch(){hideKeyboard();search.setText("");}
     void toTop(){list.setSelection(0);}
+    void pinsChanged(){
+        if(tab==HOME&&!adapter.searching)adapter.rebuild();
+        adapter.notifyDataSetChanged();
+    }
 
     // Use the first tile's identity rather than a row number so a fold or resize
     // can pack a different number of columns without losing the user's place.
@@ -125,21 +156,41 @@ final class Dashboard extends LinearLayout {
     }
 
     static ToolHelp.Info editorHelp(boolean video){
-        return video?new ToolHelp.Info("Trim and reframe a clip, adjust color and speed, apply effects and mix sound before export.","Clip","Edited clip",6,1)
-                :new ToolHelp.Info("Cut audio, balance bass and treble, reduce noise, mix a second track and fade in or out.","Recording","Mixed audio",8,10);
+        return video?new ToolHelp.Info("Arrange clips on multiple tracks, layer video, add effects and mix sound before export.","Clip","Edited clip",6,1)
+                :new ToolHelp.Info("Arrange and mix multiple audio tracks, trim clips, adjust the EQ and fade in or out.","Recording","Mixed audio",8,10);
+    }
+    static int pdfGlyph(String group){
+        return switch(group){
+            case "Annotate & sign" -> 28;
+            case "Compress & repair" -> 5;
+            case "Convert to PDF" -> 29;
+            case "Convert from PDF" -> 30;
+            case "Color & appearance" -> 31;
+            case "Security & information" -> 32;
+            default -> 24;
+        };
+    }
+    static int pineGlyph(String group){
+        return switch(group){
+            case "Image editing","Image effects","Image analysis" -> 25;
+            case "Generators","Random" -> 23;
+            case "Files" -> 12;
+            case "Code & data" -> 33;
+            case "Numbers & dates" -> 34;
+            case "Colors" -> 31;
+            default -> 26;
+        };
     }
     private void makeSections(){
         for(int section=VIDEO;section<=AUDIO;section++){
             ArrayList<Entry> items=new ArrayList<>();
             boolean video=section==VIDEO;
             String editor=video?"vedit":"aedit";
-            items.add(new Entry(Main.label(editor),video?"effects crop color filters trim exposure music":"mix sound equalizer noise trim fades volume",
-                    video?6:8,video?0xff6544bf:0xff007b75,editorHelp(video),()->{
-                a.reset(editor);a.go(3);a.pick("sources");
-            }));
+            items.add(new Entry(editor,Main.label(editor),video?"multitrack timeline layers effects crop color filters trim exposure music":"multitrack timeline mix sound equalizer noise trim fades volume",
+                    video?6:8,ToolColors.editor(video),editorHelp(video),()->a.openEditor(editor)));
             for(int n=section==VIDEO?0:7;n<(section==VIDEO?7:11);n++){
                 final int i=n;
-                items.add(new Entry(Main.labels[i],Main.tools[i],i,Main.colors[i],ToolHelp.media(i),()->{
+                items.add(new Entry(Main.tools[i],Main.labels[i],Main.tools[i],i,Main.colors[i],ToolHelp.media(i),()->{
                     a.reset(Main.tools[i]);a.go(3);a.pick("sources");
                 }));
             }
@@ -148,7 +199,7 @@ final class Dashboard extends LinearLayout {
         ArrayList<Entry> photo=new ArrayList<>();
         for(int n=0;n<PhotoActivity.TITLES.length;n++){
             int index=n;
-            photo.add(new Entry(PhotoActivity.TITLES[n],PhotoActivity.KEYWORDS[n],25,PhotoActivity.COLORS[n],
+            photo.add(new Entry(ToolUsage.photo(n),PhotoActivity.TITLES[n],PhotoActivity.KEYWORDS[n],25,PhotoActivity.COLORS[n],
                     PhotoActivity.help(n),()->a.startActivity(PhotoActivity.intent(a,index,null))));
         }
         sections.add(new Section(PHOTOS,"",photo));
@@ -156,16 +207,8 @@ final class Dashboard extends LinearLayout {
         LinkedHashMap<String,List<Entry>> pdf=new LinkedHashMap<>();
         for(String[] row:PdfCatalog.TOOLS){
             String group=row[0];
-            int icon=switch(group){
-                case "Annotate & sign" -> 28;
-                case "Compress & repair" -> 5;
-                case "Convert to PDF" -> 29;
-                case "Convert from PDF" -> 30;
-                case "Color & appearance" -> 31;
-                case "Security & information" -> 32;
-                default -> 24;
-            };
-            pdf.computeIfAbsent(group,key->new ArrayList<>()).add(new Entry(row[1],row[2],icon,0xffa7495d,ToolHelp.pdf(row),()->{
+            int icon=pdfGlyph(group);
+            pdf.computeIfAbsent(group,key->new ArrayList<>()).add(new Entry(row[2],row[1],row[2],icon,ToolColors.badge(row[2]),ToolHelp.pdf(row),()->{
                 a.startActivity(new Intent(a,PdfActivity.class).putExtra("path",row[2]));
             }));
         }
@@ -173,21 +216,14 @@ final class Dashboard extends LinearLayout {
         try {
             List<Utility> tools=PineCatalog.INSTANCE.getTools();
             for(String group:PINE_GROUPS){
-                int icon=switch(group){
-                    case "Image editing","Image effects","Image analysis" -> 25;
-                    case "Generators","Random" -> 23;
-                    case "Files" -> 12;
-                    case "Code & data" -> 33;
-                    case "Numbers & dates" -> 34;
-                    case "Colors" -> 31;
-                    default -> 26;
-                };
+                int icon=pineGlyph(group);
                 ArrayList<Entry> entries=new ArrayList<>(),images=new ArrayList<>();
                 for(int i=0;i<tools.size();i++){
                     Utility u=tools.get(i);if(!group.equals(u.getGroup()))continue;
                     final int index=i;
-                    entries.add(new Entry(u.getLabel(),u.getOp().name().replace('_',' '),icon,
-                            u.getImage()?0xff147d78:0xff6253af,ToolHelp.pine(u),()->Pine.open(a,index)));
+                    String id=ToolUsage.pine(u);
+                    entries.add(new Entry(id,u.getLabel(),u.getOp().name().replace('_',' '),icon,
+                            ToolColors.badge(id),ToolHelp.pine(u),()->Pine.open(a,index)));
                     if(u.getImage()&&!u.getOp().name().equals("MERGE"))images.add(entries.get(entries.size()-1));
                 }
                 if(!images.isEmpty())sections.add(photoOffset++,new Section(PHOTOS,group,images));
@@ -199,18 +235,66 @@ final class Dashboard extends LinearLayout {
         }
     }
     private void launch(Entry entry){
-        hideKeyboard();entry.launch.run();
+        hideKeyboard();
+        ToolUsage.visit(a,entry.id);
+        entry.launch.run();
+        if(tab==HOME&&a.dashboard==this)pinsChanged();
     }
     private final class CatalogAdapter extends BaseAdapter {
         private final ArrayList<Line> rows=new ArrayList<>();
-        private final int cols=Math.max(1,Math.min(6,(Math.min(a.wide,1120)-2*a.pad+8)/
-                Math.round(144*Math.max(1f,Math.min(1.4f,getResources().getConfiguration().fontScale)))));
+        private int cols=columns(a.contentWidth()-2*a.pad);
         private boolean searching;
         CatalogAdapter(){rebuild();}
+        private int columns(float availableDp){
+            float scale=Math.max(1f,Math.min(1.7f,getResources().getConfiguration().fontScale));
+            float minWidth=Math.max(108,Math.min(126,availableDp/4f))*scale;
+            return Math.max(1,(int)((availableDp+9)/(minWidth+9)));
+        }
+        void resize(float availableDp){
+            int count=columns(availableDp);
+            if(count==cols)return;
+            rememberPosition();cols=count;rebuild();notifyDataSetChanged();restorePosition();
+        }
+        private void tiles(List<Entry> entries){
+            for(int i=0;i<entries.size();i+=cols)
+                rows.add(new Line("",false,entries.subList(i,Math.min(entries.size(),i+cols))));
+        }
+        private void homeSection(String label,List<Entry> entries,String empty){
+            if(entries.isEmpty()&&empty==null)return;
+            rows.add(new Line(label,true,null));
+            if(entries.isEmpty())rows.add(new Line(empty,false,null));
+            else tiles(entries);
+        }
+        private void home(){
+            ArrayList<Entry> pins=new ArrayList<>(),ranked=new ArrayList<>(),recent=new ArrayList<>(),essentials=new ArrayList<>();
+            var usage=new ToolUsage(a);
+            for(Entry e:catalog.values()){
+                if(usage.pinned(e.id)>0)pins.add(e);
+                else if(usage.count(e.id)>0)ranked.add(e);
+            }
+            pins.sort(Comparator.comparingLong(e->usage.pinned(e.id)));
+            Comparator<Entry> newest=Comparator.<Entry>comparingLong(e->usage.last(e.id)).reversed();
+            ranked.sort(Comparator.<Entry>comparingInt(e->usage.count(e.id)).reversed().thenComparing(newest));
+            int limit=Math.max(4,cols);
+            if(ranked.size()>limit){
+                recent.addAll(ranked.subList(limit,ranked.size()));ranked.subList(limit,ranked.size()).clear();
+                recent.sort(newest);recent.subList(Math.min(limit,recent.size()),recent.size()).clear();
+            }
+            for(String id:List.of("vedit","photo-edit","aedit","prism-editor.html","convert","photo-convert","extract",
+                    "merge-pdf.html","photo-combine","acut","split-pdf.html","compress","audio","join","photo-compress","edit-pdf-text.html")){
+                Entry e=catalog.get(id);
+                if(e!=null&&!pins.contains(e)&&!ranked.contains(e)&&!recent.contains(e))essentials.add(e);
+            }
+            homeSection("Pinned tools",pins,"Long-press any tool to pin it here.");
+            homeSection("Frequently used",ranked,"Your most-used tools appear here as you work.");
+            homeSection("Essentials",essentials,null);
+            homeSection("Recently used",recent,null);
+        }
         void rebuild(){
             rows.clear();
             String query=a.homeQuery.trim().toLowerCase(Locale.ROOT);
             searching=!query.isEmpty();
+            if(!searching&&tab==HOME){home();return;}
             String[] terms=query.split("\\s+");
             int family=-1;
             Set<Entry> shown=Collections.newSetFromMap(new IdentityHashMap<>());
@@ -226,7 +310,7 @@ final class Dashboard extends LinearLayout {
                 if(matches.isEmpty())continue;
                 if(searching&&family!=s.tab){family=s.tab;rows.add(new Line(TITLES[family],true,null));}
                 if(!s.group.isEmpty())rows.add(new Line(s.group,!searching,null));
-                for(int i=0;i<matches.size();i+=cols)rows.add(new Line("",false,matches.subList(i,Math.min(matches.size(),i+cols))));
+                tiles(matches);
             }
             if(failed&&(tab==PINE||searching))rows.add(new Line("Pine Tools could not load. Other tools are available.",false,null));
             if(rows.isEmpty())rows.add(new Line("No matching tools",false,null));
@@ -236,7 +320,7 @@ final class Dashboard extends LinearLayout {
             for(int i=0;i<rows.size();i++){
                 Line line=rows.get(i);
                 if(line.entries==null){if(line.title.equals(id))return i;}
-                else for(Entry e:line.entries)if(e.title.equals(id))return i;
+                else for(Entry e:line.entries)if(e.id.equals(id))return i;
             }
             return -1;
         }
@@ -252,27 +336,31 @@ final class Dashboard extends LinearLayout {
             if(r.entries==null){
                 TextView view=convert instanceof TextView?(TextView)convert:a.text("",19,a.ink,true);
                 view.setText(r.title);view.setTag(r.title);view.setTextSize(r.major?20:15);
-                view.setTextColor(r.major?a.ink:a.muted);view.setAccessibilityHeading(true);
+                view.setTextColor(r.major?a.ink:a.muted);view.setAccessibilityHeading(r.major||searching);
                 view.setPadding(a.dp(2),a.dp(p==0?4:r.major?14:6),a.dp(2),a.dp(9));return view;
             }
             LinearLayout line=convert instanceof LinearLayout?(LinearLayout)convert:a.box(true);
-            line.setTag(r.entries.get(0).title);line.removeAllViews();line.setGravity(Gravity.TOP);
+            line.setTag(r.entries.get(0).id);line.removeAllViews();line.setGravity(Gravity.TOP);
             line.setPadding(0,0,0,a.dp(9));
             for(int j=0;j<cols;j++){
-                if(j>0)a.gap(line,9);
-                if(j>=r.entries.size()){line.addView(new Space(a),a.weight());continue;}
+                LayoutParams cell=new LayoutParams(0,MATCH_PARENT,1);
+                if(j>0)cell.setMarginStart(a.dp(9));
+                if(j>=r.entries.size()){line.addView(new Space(a),cell);continue;}
                 Entry entry=r.entries.get(j);
                 LinearLayout tile=a.box(false);tile.setBackground(a.round(a.panel,19));
                 a.pad(tile,12,11);tile.setMinimumHeight(a.dp(90));
                 LinearLayout head=a.box(true);FrameLayout icon=new FrameLayout(a);icon.setBackground(a.round(entry.color,12));
                 icon.addView(new Glyph(a,entry.glyph,Color.WHITE),new FrameLayout.LayoutParams(a.dp(23),a.dp(23),Gravity.CENTER));
-                head.addView(icon,a.dp(35),a.dp(35));head.addView(new Space(a),a.weight());head.addView(new Glyph(a,14,a.muted),a.dp(15),a.dp(15));
+                head.addView(icon,a.dp(35),a.dp(35));head.addView(new Space(a),a.weight());
+                boolean pinned=ToolUsage.pinned(a,entry.id)>0;
+                head.addView(new Glyph(a,pinned?22:14,pinned?a.accent:a.muted),a.dp(17),a.dp(17));
+                if(pinned)tile.setStateDescription("Pinned to Home");
                 tile.addView(head,MATCH_PARENT,WRAP_CONTENT);a.gap(tile,8);
-                TextView label=a.text(entry.title,15,a.ink,false);label.setMinLines(2);
+                TextView label=a.text(entry.title,cols>=3&&a.contentWidth()<500?14:15,a.ink,false);label.setMinLines(2);
                 label.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE);
                 tile.addView(label,MATCH_PARENT,WRAP_CONTENT);a.tap(tile,()->launch(entry));
-                tile.setOnLongClickListener(v->{hideKeyboard();ToolHelp.show(a,entry.title,entry.help,entry.color,()->launch(entry));return true;});
-                line.addView(tile,a.weight());
+                tile.setOnLongClickListener(v->{hideKeyboard();ToolHelp.show(a,entry.id,entry.title,entry.help,entry.color,()->launch(entry),Dashboard.this::pinsChanged);return true;});
+                line.addView(tile,cell);
             }
             return line;
         }

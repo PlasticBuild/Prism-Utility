@@ -5,7 +5,7 @@ root="$PWD"
 t="${TOOLS:-$root/.cache/tools}"
 kc="${KOTLIN_HOME:-$root/.cache/kotlinc}"
 rip="${RIPPLE_DIR:-$root/.cache/ripple}"
-python3 tests/check_apk.py out/arm64-v8a/Prism-Utility-0.3.2.apk "$rip/app.apk"
+python3 tests/check_apk.py out/arm64-v8a/Prism-Utility-0.4.0.apk "$rip/app.apk"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 curl -fsSL --retry 3 https://repo.maven.apache.org/maven2/org/json/json/20250517/json-20250517.jar -o "$tmp/json.jar"
@@ -15,6 +15,7 @@ javac -cp "$tmp/json.jar" -d "$tmp" java/UpdateRelease.java tests/UpdateTest.jav
 java -cp "$tmp:$tmp/json.jar" com.plasticbuild.prism.UpdateTest
 "$kc/bin/kotlinc" -jvm-target 17 -cp "$cp" -d "$tmp/tools.jar" pine/*.kt tests/PineTest.kt java/LibraryView.java java/FileHistory.java
 java -cp "$tmp/tools.jar:$cp:$kc/lib/kotlin-stdlib.jar" com.plasticbuild.prism.PineTestKt
-javac -d "$tmp" java/Commands.java tests/CommandTest.java
+javac -d "$tmp" java/Commands.java java/Tracks.java java/MixGraph.java tests/CommandTest.java tests/MixTest.java
 cd "$tmp"
 java CommandTest
+java com.plasticbuild.prism.MixTest

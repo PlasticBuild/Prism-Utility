@@ -25,12 +25,12 @@ final class HomeLayout extends LinearLayout {
         if(view instanceof ViewGroup g)for(int n=0;n<g.getChildCount();n++)if(reserved(g.getChildAt(n),x,y))return true;
         return false;
     }
-    private View content(){return getChildAt(getChildCount()-2);}
+    private View content(){return a.rail?((ViewGroup)getChildAt(0)).getChildAt(1):getChildAt(getChildCount()-2);}
     private int next(float dx){
         int step=(dx<0?1:-1)*(getLayoutDirection()==LAYOUT_DIRECTION_RTL?-1:1);
         return (a.page==1?Dashboard.FILES:a.catalogTab)+step;
     }
-    private boolean canGo(int tab){return tab>=Dashboard.VIDEO&&tab<=Dashboard.FILES;}
+    private boolean canGo(int tab){return tab>=Dashboard.HOME&&tab<=Dashboard.FILES;}
     private void settle(float dx){
         int tab=next(dx);
         if(!canGo(tab)||Math.abs(dx)<Math.max(a.dp(52),slop*3)){
@@ -49,7 +49,7 @@ final class HomeLayout extends LinearLayout {
         int action=event.getActionMasked();
         if(action==MotionEvent.ACTION_DOWN){
             x=event.getX();y=event.getY();drag=false;
-            candidate=getChildCount()>=2&&!reserved(this,(int)event.getRawX(),(int)event.getRawY());
+            candidate=(a.rail||getChildCount()>=2)&&!reserved(this,(int)event.getRawX(),(int)event.getRawY());
             return super.dispatchTouchEvent(event)||candidate;
         }
         if(event.getPointerCount()>1||action==MotionEvent.ACTION_CANCEL)candidate=false;

@@ -84,6 +84,8 @@ public final class FilesTest extends Instrumentation {
                         ui(()->dialog().dismiss());
                         report.append("Verified Exports and PDF tools on a saved file.\n");
                     }
+                    case "mix" -> report.append(MixCheck.run(this,main));
+                    case "fold" -> report.append(FoldCheck.run(this,main));
                     case "editors" -> {mediaEditor(true,report);mediaEditor(false,report);}
                     case "photos" -> report.append(PhotoCheck.run(this,main));
                     case "pine" -> report.append(PineEntryCheck.run(this,main));
@@ -122,9 +124,47 @@ public final class FilesTest extends Instrumentation {
                 return d!=null&&d.isShowing()&&find(d.getWindow().getDecorView(),v->v instanceof TextView t&&t.getText().toString().startsWith(entry[2]))!=null
                     &&find(d.getWindow().getDecorView(),v->v.getClass().getSimpleName().equals("Glyph"))!=null;
             });
-            ui(()->((AlertDialog)field(main,"helpDialog")).dismiss());
+            if(entry[1].equals("Rotate")){
+                expect("Pin to Home",()->{
+                    AlertDialog d=(AlertDialog)field(main,"helpDialog");
+                    View pin=find(d.getWindow().getDecorView(),v->v instanceof TextView t&&"Pin to Home".contentEquals(t.getText()));
+                    return pin!=null&&pin.performClick();
+                });
+            }else ui(()->((AlertDialog)field(main,"helpDialog")).dismiss());
         }
         report.append("PASS: long press previews contain operation-specific descriptions and illustrations.\n");
+        click("Home");
+        expect("pinned Rotate shortcut on Home",()->{
+            View tile=find(root(),v->v instanceof TextView t&&"Rotate".contentEquals(t.getText()));
+            while(tile!=null&&!tile.isLongClickable())tile=tile.getParent() instanceof View parent?parent:null;
+            return tile!=null&&"Pinned to Home".equals(tile.getStateDescription())&&tile.performLongClick();
+        });
+        expect("Unpin from Home",()->{
+            AlertDialog d=(AlertDialog)field(main,"helpDialog");
+            if(d==null)return false;
+            View button=find(d.getWindow().getDecorView(),v->v instanceof TextView t&&"Unpin from Home".contentEquals(t.getText()));
+            return button!=null&&button.performClick();
+        });
+        expect("pin removed",()->find(root(),v->v instanceof TextView t&&"Long-press any tool to pin it here.".contentEquals(t.getText()))!=null);
+        var usage=main.getSharedPreferences("prism_tools",0);
+        if(usage.getLong("pin.ROTATE",0)!=0)throw new AssertionError("Pin was not removed");
+        if(usage.getInt("uses.av1",0)>0){
+            expect("ranked tool from Files",()->{
+                var list=(ListView)find(root(),v->v instanceof ListView);
+                if(list==null)return false;
+                var adapter=list.getAdapter();
+                for(int i=0;i<adapter.getCount();i++){
+                    View header=adapter.getView(i,null,list);
+                    if(header instanceof TextView h&&"Frequently used".contentEquals(h.getText())){
+                        View row=adapter.getView(i+1,null,list);
+                        return find(row,v->v instanceof ViewGroup g&&g.isClickable())!=null;
+                    }
+                }
+                return false;
+            });
+            report.append("PASS: tools opened from Files contribute to Home usage.\n");
+        }
+        report.append("PASS: pin to Home from search and unpin from Home.\n");
     }
     private static int top(View v){int[] xy=new int[2];v.getLocationOnScreen(xy);return xy[1];}
     private static int left(View v){int[] xy=new int[2];v.getLocationOnScreen(xy);return xy[0];}

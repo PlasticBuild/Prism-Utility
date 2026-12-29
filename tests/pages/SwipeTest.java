@@ -41,28 +41,57 @@ public final class SwipeTest extends Instrumentation {
             long end=SystemClock.uptimeMillis()+3000;
             while(!main.hasWindowFocus()&&SystemClock.uptimeMillis()<end)SystemClock.sleep(50);
             selected(0);
+            ui(()->{
+                var home=button("Home");var files=button("Files");
+                var config=main.getResources().getConfiguration();
+                boolean wide=config.screenWidthDp>=900&&config.screenHeightDp>=620;
+                check(wide?home.getTop()<files.getTop():home.getLeft()<files.getLeft(),"Navigation did not adapt");
+                ListView view=(ListView)required(ListView.class);
+                int columns=0;
+                for(int i=0;i<view.getChildCount();i++)if(view.getChildAt(i) instanceof ViewGroup row){
+                    for(int j=0;j<row.getChildCount();j++)if(row.getChildAt(j).isClickable()){
+                        check(row.getChildAt(j).getHeight()>50,"Collapsed shortcut");
+                        columns++;
+                    }
+                    if(columns>0)break;
+                }
+                check(columns>0,"No Home shortcuts");
+                report.append(wide?"Rail":"Bottom navigation").append(" and Home grid at ").append(config.screenWidthDp)
+                      .append("dp with ").append(columns).append(" occupied cells in first row.\n");
+            });
             // Exercise a gesture starting on a clickable tile, not just blank space.
             swipe(false,0);
             swipe(true,1);
             swipe(true,2);
             swipe(true,3);
+            swipe(true,4);
+            ui(()->{
+                ListView view=(ListView)required(ListView.class);
+                ViewGroup row=(ViewGroup)view.getAdapter().getView(1,null,view);
+                int count=0;
+                for(int j=0;j<row.getChildCount();j++)if(row.getChildAt(j).isClickable())count++;
+                int width=main.getResources().getConfiguration().screenWidthDp;
+                if(width>=1150)check(count>=7,"Expected more columns on an unfolded screen, got "+count);
+                if(width<=420)check(count<=3,"Unexpected column count on a phone");
+                report.append("PDF shortcuts per row: ").append(count).append("\n");
+            });
             drag(ListView.class,.5f,.81f,.54f,.18f);
-            selected(3);
+            selected(4);
             ui(()->{
                 pdfRow=((ListView)required(ListView.class)).getFirstVisiblePosition();
                 check(pdfRow>0,"PDF list did not scroll");
             });
-            swipe(true,4);
             swipe(true,5);
-            swipe(true,5);
+            swipe(true,6);
+            swipe(true,6);
             ui(()->check(button("Recent").performClick(),"Recent tab"));
             ui(()->overflow=required(HorizontalScrollView.class).canScrollHorizontally(1));
             if(overflow){
                 drag(HorizontalScrollView.class,.85f,.5f,.15f,.5f);
-                selected(5);
+                selected(6);
                 ui(()->check(required(HorizontalScrollView.class).getScrollX()>0,"File filters did not scroll"));
                 drag(HorizontalScrollView.class,.15f,.5f,.85f,.5f);
-                selected(5);
+                selected(6);
                 report.append("Files filters retained horizontal scrolling.\n");
             }
             ui(()->check(button("Settings").performClick(),"Settings button"));
@@ -71,11 +100,12 @@ public final class SwipeTest extends Instrumentation {
             drag(ScrollView.class,.82f,.10f,.18f,.10f);
             ui(()->{heading("Settings");check(main.hasWindowFocus(),"Reverse Settings drag activated a row");});
             ui(()->main.onBackPressed());
-            selected(5);
+            selected(6);
+            swipe(false,5);
             swipe(false,4);
-            swipe(false,3);
             ui(()->check(((ListView)required(ListView.class)).getFirstVisiblePosition()==pdfRow,
                     "PDF scroll position changed after swiping away and back"));
+            swipe(false,3);
             swipe(false,2);
             swipe(false,1);
             swipe(false,0);

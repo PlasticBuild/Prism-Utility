@@ -50,6 +50,10 @@ class PineActivity : Activity() {
     private lateinit var files:LinearLayout
     private lateinit var results:LinearLayout
     private lateinit var scroll:ScrollView
+    private lateinit var panes:LinearLayout
+    private lateinit var outputPane:ScrollView
+    private lateinit var placeholder:TextView
+    private var dual=false
     private lateinit var submit:TextView
     private var reduce:CheckBox?=null
     private fun dp(n:Int)=(n*resources.displayMetrics.density).roundToInt()
@@ -89,7 +93,8 @@ class PineActivity : Activity() {
             setBackgroundColor(bg)
             setOnApplyWindowInsetsListener { v,i->
                 val safe=i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
-                v.setPadding(safe.left,safe.top,safe.right,safe.bottom);i
+                val margin=((v.width-dp(1400))/2).coerceAtLeast(0)
+                v.setPadding(maxOf(margin,safe.left),safe.top,maxOf(margin,safe.right),safe.bottom);i
             }
         }
         setContentView(root)
@@ -158,7 +163,36 @@ class PineActivity : Activity() {
     private fun scroller(){
         body=col().apply{pad(16,10)}
         scroll=ScrollView(this).apply{addView(body,-1,-2)}
-        root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+        panes=row()
+        panes.grow(scroll,-1)
+        root.addView(panes,LinearLayout.LayoutParams(-1,0,1f))
+    }
+    private fun arrange(){
+        if(!::results.isInitialized)return
+        val cfg=resources.configuration
+        val across=cfg.screenWidthDp>=maxOf(760,(680*cfg.fontScale).roundToInt())
+        if(dual==across)return
+        dual=across
+        (results.parent as? ViewGroup)?.removeView(results)
+        if(across){
+            val outputs=col().apply {
+                pad(18,12)
+                addView(placeholder)
+                addView(results)
+            }
+            outputPane=ScrollView(this).apply {addView(outputs,-1,-2);background=round(panel)}
+            panes.grow(outputPane,-1)
+        }else{
+            (placeholder.parent as? ViewGroup)?.removeView(placeholder)
+            panes.removeView(outputPane)
+            body.addView(results)
+        }
+        placeholder.visibility=if(results.childCount==0)View.VISIBLE else View.GONE
+    }
+    override fun onConfigurationChanged(c:android.content.res.Configuration){
+        super.onConfigurationChanged(c)
+        arrange()
+        root.requestApplyInsets()
     }
     private fun editor(tool:Utility){
         selected=tool;readFields.clear();edits.clear();reduce=null
@@ -207,7 +241,9 @@ class PineActivity : Activity() {
                 } finally {source.forEach {it.discard()}}
             }
         }
-        body.gap(10);body.addView(submit);body.gap(8);results=col();body.addView(results);body.gap(28)
+        body.gap(10);body.addView(submit);body.gap(8);results=col().apply{setPadding(0,0,0,dp(28))};body.addView(results)
+        placeholder=label("Your results will appear here.",16,muted).apply{pad(10,20)}
+        arrange()
     }
     private fun addField(f:Setting) {
         if(f.type==Kind.FLAG){
@@ -379,6 +415,7 @@ class PineActivity : Activity() {
     private fun clearOutputs(){
         outputs.forEach {it.discard()};outputs.clear();saved.clear()
         if(::results.isInitialized)results.removeAllViews()
+        if(::placeholder.isInitialized)placeholder.visibility=View.VISIBLE
     }
     private fun showResults(previews:List<Bitmap?>){
         results.removeAllViews()
@@ -427,7 +464,8 @@ class PineActivity : Activity() {
             }
             card.addView(links);results.addView(card);results.gap(12)
         }
-        scroll.post{scroll.smoothScrollTo(0,results.top-dp(6))}
+        placeholder.visibility=View.GONE
+        if(dual)outputPane.scrollTo(0,0) else scroll.post{scroll.smoothScrollTo(0,results.top-dp(6))}
     }
     private fun copy(text:String) {
         val clip=ClipData.newPlainText("Prism",text)

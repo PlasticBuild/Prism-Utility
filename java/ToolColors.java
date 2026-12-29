@@ -1,0 +1,275 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.plasticbuild.prism;
+
+/**
+ * Swatches belong to operations. The same tool stays recognizable after a
+ * search, theme change, layout change or catalog reorder. Neighboring tools
+ * use contrasting hues, with dark enough fills for white line icons.
+ */
+final class ToolColors {
+    private ToolColors(){}
+    static final int VIDEO_EDITOR=0xff37801f, AUDIO_EDITOR=0xff9c6600, AV1=0xffb30890;
+    static int editor(boolean video){return video?VIDEO_EDITOR:AUDIO_EDITOR;}
+
+    static int badge(String id){
+        return switch(id){
+            // Edit & organize
+            case "prism-editor.html" -> 0xffad4342;
+            case "edit-pdf.html" -> 0xff016d5f;
+            case "edit-pdf-text.html" -> 0xff7f57e1;
+            case "pdf-multi-tool.html" -> 0xffaf6102;
+            case "merge-pdf.html" -> 0xff0068ad;
+            case "split-pdf.html" -> 0xffa81fae;
+            case "organize-pdf.html" -> 0xff018228;
+            case "delete-pages.html" -> 0xffca020e;
+            case "extract-pages.html" -> 0xff018191;
+            case "rotate-pdf.html" -> 0xff4b46e0;
+            case "rotate-custom.html" -> 0xff916b01;
+            case "crop-pdf.html" -> 0xff915db5;
+            case "add-blank-page.html" -> 0xff007048;
+            case "remove-blank-pages.html" -> 0xffa43a52;
+            case "reverse-pages.html" -> 0xff016397;
+            case "alternate-merge.html" -> 0xffc229a9;
+            case "duplex-collate.html" -> 0xff6c7b02;
+            case "divide-pages.html" -> 0xff7455f3;
+            case "combine-single-page.html" -> 0xffc44e01;
+            case "n-up-pdf.html" -> 0xff008382;
+            case "pdf-booklet.html" -> 0xff8a4491;
+            case "fix-page-size.html" -> 0xff0a7200;
+            case "page-dimensions.html" -> 0xff0164d8;
+            case "flatten-pdf.html" -> 0xffd80f69;
+            case "overlay-pdf.html" -> 0xff986701;
+            case "rasterize-pdf.html" -> 0xffa040d8;
+            case "deskew-pdf.html" -> 0xff016787;
+            case "scanner-effect.html" -> 0xffd4350b;
+            case "posterize-pdf.html" -> 0xffba018a;
+            case "compare-pdfs.html" -> 0xff9e4801;
+            // Annotate & sign
+            case "sign-pdf.html" -> 0xff445cf3;
+            case "digital-sign-pdf.html" -> 0xff017e64;
+            case "validate-signature-pdf.html" -> 0xff548200;
+            case "timestamp-pdf.html" -> 0xff9752a2;
+            case "add-watermark.html" -> 0xffd50037;
+            case "add-stamps.html" -> 0xff017ab4;
+            case "page-numbers.html" -> 0xffa76701;
+            case "add-page-labels.html" -> 0xff734cea;
+            case "header-footer.html" -> 0xffc61189;
+            case "bates-numbering.html" -> 0xff017132;
+            case "bookmark.html" -> 0xffbc3301;
+            case "table-of-contents.html" -> 0xff864fa5;
+            case "remove-annotations.html" -> 0xff02788d;
+            case "form-creator.html" -> 0xff7c6b00;
+            case "form-filler.html" -> 0xff226bf9;
+            case "pdf-layers.html" -> 0xffd0035e;
+            // Compress & repair
+            case "compress-pdf.html" -> 0xff7f3ad8;
+            case "compress-pdf-for-email.html" -> 0xff028763;
+            case "compress-pdf-to-100kb.html" -> 0xffb25301;
+            case "compress-pdf-to-200kb.html" -> 0xffac2a96;
+            case "compress-pdf-to-500kb.html" -> 0xff0173a6;
+            case "compress-pdf-to-1mb.html" -> 0xff5d6400;
+            case "compress-pdf-to-2mb.html" -> 0xff5b5ef8;
+            case "repair-pdf.html" -> 0xffc80239;
+            case "linearize-pdf.html" -> 0xff9843c4;
+            case "font-to-outline.html" -> 0xff017374;
+            // Convert to PDF
+            case "bmp-to-pdf.html" -> 0xffa55e01;
+            case "cbz-to-pdf.html" -> 0xff016ac8;
+            case "csv-to-pdf.html" -> 0xffa44376;
+            case "email-to-pdf.html" -> 0xff6c41ca;
+            case "epub-to-pdf.html" -> 0xffde1908;
+            case "excel-to-pdf.html" -> 0xff027846;
+            case "fb2-to-pdf.html" -> 0xffb434c0;
+            case "heic-to-pdf.html" -> 0xff876600;
+            case "image-to-pdf.html" -> 0xff4165fa;
+            case "jpg-to-pdf.html" -> 0xffc01859;
+            case "json-to-pdf.html" -> 0xff017f98;
+            case "markdown-to-pdf.html" -> 0xff8640c6;
+            case "mobi-to-pdf.html" -> 0xff368702;
+            case "odg-to-pdf.html" -> 0xffac5392;
+            case "odp-to-pdf.html" -> 0xff0063bc;
+            case "ods-to-pdf.html" -> 0xff027c73;
+            case "odt-to-pdf.html" -> 0xff6447e5;
+            case "pages-to-pdf.html" -> 0xff905400;
+            case "png-to-pdf.html" -> 0xffa532c4;
+            case "powerpoint-to-pdf.html" -> 0xffc43d01;
+            case "psd-to-pdf.html" -> 0xff017da6;
+            case "pub-to-pdf.html" -> 0xff527001;
+            case "rtf-to-pdf.html" -> 0xffd21881;
+            case "svg-to-pdf.html" -> 0xff844eec;
+            case "tiff-to-pdf.html" -> 0xffa53b42;
+            case "txt-to-pdf.html" -> 0xff006c6a;
+            case "vsd-to-pdf.html" -> 0xffac38ac;
+            case "webp-to-pdf.html" -> 0xff7e5f01;
+            case "word-to-pdf.html" -> 0xff436fc3;
+            case "wpd-to-pdf.html" -> 0xff0d8201;
+            case "wps-to-pdf.html" -> 0xffda0c5e;
+            case "xml-to-pdf.html" -> 0xff8d40dc;
+            case "xps-to-pdf.html" -> 0xffb65b00;
+            // Convert from PDF
+            case "pdf-to-bmp.html" -> 0xff00769a;
+            case "pdf-to-cbz.html" -> 0xff963e7d;
+            case "pdf-to-csv.html" -> 0xff314ee2;
+            case "pdf-to-excel.html" -> 0xff008053;
+            case "pdf-to-jpg.html" -> 0xffd6020f;
+            case "pdf-to-json.html" -> 0xffac39cb;
+            case "pdf-to-markdown.html" -> 0xff885900;
+            case "pdf-to-pdfa.html" -> 0xff6d62bf;
+            case "pdf-to-png.html" -> 0xffc52772;
+            case "pdf-to-svg.html" -> 0xff00727e;
+            case "pdf-to-text.html" -> 0xff5c7702;
+            case "pdf-to-tiff.html" -> 0xffbb4a00;
+            case "pdf-to-webp.html" -> 0xff98488f;
+            case "pdf-to-word.html" -> 0xff016be5;
+            case "pdf-to-zip.html" -> 0xff02866b;
+            // Color & appearance
+            case "adjust-colors.html" -> 0xffd30049;
+            case "background-color.html" -> 0xff8935d1;
+            case "text-color.html" -> 0xff666000;
+            case "invert-colors.html" -> 0xff007e9f;
+            case "pdf-to-greyscale.html" -> 0xffba2f92;
+            // Security & information
+            case "protect-pdf.html" -> 0xff5f6fc9;
+            case "unlock-pdf.html" -> 0xffa06c02;
+            case "change-permissions.html" -> 0xff007a2e;
+            case "remove-restrictions.html" -> 0xffde122d;
+            case "sanitize-pdf.html" -> 0xff9d37ce;
+            case "edit-metadata.html" -> 0xff026aa2;
+            case "view-metadata.html" -> 0xff9e3b6a;
+            case "remove-metadata.html" -> 0xff6d7102;
+            case "add-attachments.html" -> 0xff6153f0;
+            case "edit-attachments.html" -> 0xff01847b;
+            case "extract-attachments.html" -> 0xffca4602;
+            case "extract-images.html" -> 0xffb426ae;
+            case "extract-tables.html" -> 0xff0b7a00;
+            case "ocr-pdf.html" -> 0xff2563b2;
+            case "prepare-pdf-for-ai.html" -> 0xffab415f;
+            case "pdf-workflow.html" -> 0xff8345e3;
+            case "wasm-settings.html" -> 0xff786200;
+            // Image editing
+            case "ROTATE" -> 0xffae3500;
+            case "FLIP" -> 0xff027564;
+            case "RESIZE" -> 0xff9347e3;
+            case "CROP" -> 0xff867101;
+            case "ROUND_CORNERS" -> 0xff0173ce;
+            case "MERGE" -> 0xff3a8633;
+            case "OVERLAY" -> 0xffdc0b4e;
+            case "SPLIT" -> 0xff81479b;
+            case "REMOVE_COLOR" -> 0xffc42100;
+            case "CENSOR" -> 0xff4c6900;
+            case "BLURRED_FRAME" -> 0xff5062bb;
+            // Image effects
+            case "INVERT" -> 0xffbf1b9a;
+            case "GRAYSCALE" -> 0xff5e687b;
+            case "SEPIA" -> 0xff9f6201;
+            case "BRIGHTNESS" -> 0xff514fe9;
+            case "CONTRAST" -> 0xff01893e;
+            case "SATURATION" -> 0xffcb2457;
+            case "VIBRANCE" -> 0xff9339ba;
+            case "EXPOSURE" -> 0xff006e95;
+            case "GAMMA" -> 0xff7c7601;
+            case "HUE" -> 0xff0270f0;
+            case "CHANNELS" -> 0xffb24201;
+            case "COLORIZE" -> 0xffc626a0;
+            case "DUOTONE" -> 0xff016f53;
+            case "THRESHOLD" -> 0xff7647d0;
+            case "POSTERIZE" -> 0xffd32d4e;
+            case "SOLARIZE" -> 0xff0171b0;
+            case "CLIP" -> 0xff627e00;
+            case "NOISE" -> 0xffa356a1;
+            case "BLUR" -> 0xffac5900;
+            case "SHARPEN" -> 0xff4f61f9;
+            case "EMBOSS" -> 0xff01746c;
+            case "COLOR_EMBOSS" -> 0xffce036d;
+            case "EDGES" -> 0xff764ca4;
+            case "EDGE_ENHANCE" -> 0xff766e01;
+            case "DENOISE" -> 0xffb81f01;
+            case "EQUALIZE" -> 0xffb93ba7;
+            case "PIXELATE" -> 0xff5a41de;
+            case "VIGNETTE" -> 0xff028046;
+            case "GLOW" -> 0xffbc5055;
+            case "TILT_SHIFT" -> 0xff8f56ab;
+            case "BRIGHTNESS_CONTRAST" -> 0xffc30162;
+            case "HSL" -> 0xff01658f;
+            case "EQUALIZE_AREA" -> 0xff7951da;
+            case "PRESET" -> 0xffd4322b;
+            // Image analysis
+            case "PALETTE" -> 0xff646b01;
+            case "HISTOGRAM" -> 0xffb32487;
+            case "PICK_COLOR" -> 0xff007a80;
+            case "RGB_CHANNELS" -> 0xff01813a;
+            // Generators
+            case "GRADIENT" -> 0xffa65001;
+            case "RADIAL_GRADIENT" -> 0xff8c4ae8;
+            case "RANDOM_BITMAP" -> 0xffb64f7b;
+            case "QR_CODE" -> 0xff125cea;
+            // Files
+            case "FILE_SPLIT_PARTS" -> 0xffa231a7;
+            case "FILE_SPLIT_BYTES" -> 0xff747800;
+            case "FILE_JOIN" -> 0xff007d6b;
+            case "FILE_BASE64_ENCODE" -> 0xffc50058;
+            case "FILE_BASE64_DECODE" -> 0xff0176c3;
+            case "FILE_RANDOM_BINARY" -> 0xff2f7701;
+            // Text
+            case "TEXT_STATS" -> 0xff6552ad;
+            case "UPPERCASE" -> 0xff935f01;
+            case "LOWERCASE" -> 0xff016a76;
+            case "TITLECASE" -> 0xffcc2093;
+            case "SENTENCE_CASE" -> 0xff2962f3;
+            case "SWAPCASE" -> 0xffd02401;
+            case "REVERSE_TEXT" -> 0xff657400;
+            case "REPLACE_TEXT" -> 0xffae41b9;
+            case "COUNT_OCCURRENCES" -> 0xff5d68c2;
+            // Lists
+            case "TRIM_LINES" -> 0xffa8426b;
+            case "COLLAPSE_WHITESPACE" -> 0xff017756;
+            case "REMOVE_EMPTY_LINES" -> 0xff984e01;
+            case "SORT_LINES" -> 0xff952ec6;
+            case "NATURAL_SORT_LINES" -> 0xff0061a2;
+            case "NUMERIC_SORT_LINES" -> 0xffdd0d42;
+            case "REVERSE_LINES" -> 0xff488500;
+            case "SHUFFLE_LINES" -> 0xff665af7;
+            case "UNIQUE_LINES" -> 0xffb50e97;
+            case "DUPLICATE_LINES" -> 0xffb95728;
+            case "NUMBER_LINES" -> 0xff01697e;
+            case "PREFIX_LINES" -> 0xff845ab4;
+            case "SUFFIX_LINES" -> 0xffcf2d6a;
+            case "JOIN_LINES" -> 0xff0854e1;
+            case "SPLIT_TEXT" -> 0xff5c6d00;
+            case "COMPARE_LINES" -> 0xffa53d30;
+            // Code & data
+            case "BASE64_ENCODE" -> 0xff783edd;
+            case "BASE64_DECODE" -> 0xffa84c86;
+            case "URL_ENCODE" -> 0xff0174e7;
+            case "URL_DECODE" -> 0xffcc2448;
+            case "JSON_FORMAT" -> 0xff9c5800;
+            case "JSON_MINIFY" -> 0xff9e28bc;
+            case "JSON_VALIDATE" -> 0xff028854;
+            case "HASH" -> 0xff6b5fe8;
+            // Numbers & dates
+            case "STATISTICS" -> 0xff00708a;
+            case "SORT_NUMBERS" -> 0xffc73288;
+            case "NUMBER_BASE" -> 0xffb54e33;
+            case "GCD_LCM" -> 0xff716601;
+            case "PRIME_FACTORS" -> 0xff964dd3;
+            case "DATE_ADD" -> 0xff327f02;
+            case "DATE_DIFFERENCE" -> 0xff015ecb;
+            // Colors
+            case "COLOR_CONVERT" -> 0xff904187;
+            case "COLOR_COMPLEMENT" -> 0xff6d43e2;
+            case "COLOR_LIGHTEN" -> 0xffbb5702;
+            case "COLOR_DARKEN" -> 0xff017f5c;
+            case "COLOR_BLEND" -> 0xffc3174c;
+            case "COLOR_CONTRAST" -> 0xffa447c5;
+            // Random
+            case "RANDOM_INTEGERS" -> 0xff4f7a01;
+            case "RANDOM_PASSWORD" -> 0xff4758dc;
+            case "RANDOM_UUID" -> 0xff9a3d75;
+            case "PICK_RANDOM" -> 0xff026c9c;
+            case "RANDOM_GAUSSIAN" -> 0xffbb5535;
+            case "RANDOM_STRING" -> 0xff8363bf;
+            case "RANDOM_COLOR" -> 0xff01703c;
+            default -> 0xff556889;
+        };
+    }
+}

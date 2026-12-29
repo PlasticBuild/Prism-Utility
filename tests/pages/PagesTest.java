@@ -5,6 +5,9 @@ import android.app.Activity;
 import android.app.Instrumentation;
 import android.content.Intent;
 import android.os.Bundle;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.widget.FrameLayout;
 import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
@@ -13,6 +16,8 @@ import android.widget.ListAdapter;
 import android.widget.ListView;
 import android.widget.TextView;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
 
@@ -20,10 +25,11 @@ import java.util.function.Predicate;
 @SuppressWarnings("deprecation")
 public final class PagesTest extends Instrumentation {
     static final String TARGET="com.plasticbuild.prism";
-    static final String[] PAGES={"Video Tools","Audio Tools","Photo Tools","PDF Editing","Pine Tools","Files"};
+    static final String[] PAGES={"Home","Video Tools","Audio Tools","Photo Tools","PDF Editing","Pine Tools","Files"};
     private Activity a;
     private final StringBuilder report=new StringBuilder();
     private int savedPosition;
+    private final HashMap<String,Integer> palette=new HashMap<>();
 
     public void onCreate(Bundle options){super.onCreate(options);start();}
     public void onStart(){
@@ -33,39 +39,54 @@ public final class PagesTest extends Instrumentation {
             a=startActivitySync(new Intent(Intent.ACTION_MAIN).setClassName(TARGET,TARGET+".Main")
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TASK));
             waitForIdleSync();
-            verifyPage(0,8,"Video Converter");
-            tab(1);verifyPage(1,5,"Audio Converter");
-            tab(2);verifyPage(2,56,"Photo Converter");
+            home();
+            tab(1);verifyPage(1,8,"Video Converter");
+            tab(2);verifyPage(2,5,"Audio Converter");
+            tab(3);verifyPage(3,56,"Photo Converter");
             ui(()->check(tiles().contains("Combine Photos"),"Missing Combine Photos"));
-            tab(3);verifyPage(3,126,"PDF Editor");
+            tab(4);verifyPage(4,126,"PDF Editor");
             ui(()->list().setSelectionFromTop(7,0));
             ui(()->{
                 savedPosition=list().getFirstVisiblePosition();
                 check(savedPosition>0,"Failed to move in PDF list");
             });
-            tab(4);verifyPage(4,112,"Rotate");
-            tab(5);files();
+            tab(5);verifyPage(5,112,"Rotate");
+            check(palette.size()==255,"Missing shortcut color coverage "+palette.size());
+            check(new HashSet<>(palette.values()).size()==palette.size(),"Two unique tools share a color");
+            report.append("Verified 255 distinct tool colors and readable white glyph contrast.\n");
+            tab(6);files();
             click("Settings");
             ui(()->heading("Settings"));
             back();files();
-            back();ui(()->selected(4));
-            tab(3);
+            back();ui(()->selected(5));
+            tab(4);
             ui(()->{
-                selected(3);
+                selected(4);
                 check(list().getFirstVisiblePosition()==savedPosition,"Lost PDF position after tab change");
                 report.append("PDF position restored after Pine / Files / Settings and Back\n");
             });
-            tab(1);
+            tab(2);
             ui(()->search().setText("merge pdf"));
             ui(()->{
                 heading("Search results");
                 check(tiles().contains("Merge PDF"),"No Merge PDF result from Audio");
                 report.append("Global search found Merge PDF from Audio\n");
             });
-            back();verifyPage(1,5,"Audio Converter");
+            back();verifyPage(2,5,"Audio Converter");
             ui(()->check(search().length()==0,"Back left query in search"));
-            back();verifyPage(0,8,"Video Converter");
-            report.append("PASS: all six destinations, Settings, scrolling, search and Back\n");
+            back();home();
+            var prefs=a.getSharedPreferences("settings",0);
+            String previous=prefs.getString("accent",null);
+            try{
+                prefs.edit().putString("accent","Teal").apply();
+                tab(4);verifyPage(4,126,"PDF Editor");
+                tab(5);verifyPage(5,112,"Rotate");
+            } finally {
+                prefs.edit().putString("accent",previous).apply();
+            }
+            tab(0);home();
+            report.append("Shortcut colors match across Photos, Pine, Home, search, Lavender and Teal.\n");
+            report.append("PASS: all seven destinations, Settings, scrolling, search and Back\n");
             code=Activity.RESULT_OK;
         } catch(Throwable problem){
             report.append("FAIL: ").append(Log.getStackTraceString(problem));
@@ -106,9 +127,21 @@ public final class PagesTest extends Instrumentation {
     private void click(String item){ui(()->check(desc(item).performClick(),"Failed to select "+item));}
     private void tab(int id){click(PAGES[id]);}
     private void back(){ui(a::onBackPressed);}
+    private void home(){
+        ui(()->{
+            selected(0);search();
+            check(tiles().containsAll(java.util.List.of("Video Editor","Photo Editor","Audio Editor","PDF Editor")),
+                "Missing Home editors");
+            var adapter=list().getAdapter();
+            ArrayList<String> sections=new ArrayList<>();
+            for(int i=0;i<adapter.getCount();i++)if(!adapter.isEnabled(i))
+                sections.add(((TextView)adapter.getView(i,null,list())).getText().toString());
+            check(sections.containsAll(java.util.List.of("Pinned tools","Frequently used","Essentials")),"Missing Home groups");
+        });
+    }
     private void files(){
         ui(()->{
-            selected(5);require("file search",v->v instanceof EditText t&&"Search files".equals(t.getHint()));
+            selected(6);require("file search",v->v instanceof EditText t&&"Search files".equals(t.getHint()));
             check(find(a.getWindow().getDecorView(),v->v instanceof ListView)==null,"Tool list leaked onto Files");
             report.append("Files: file search available\n");
         });
@@ -124,7 +157,14 @@ public final class PagesTest extends Instrumentation {
                 if(!tile.isClickable())continue;
                 TextView title=(TextView)find(tile,v->v instanceof TextView);
                 check(title!=null && title.length()>0,"Unlabeled tile on row "+pos);
-                labels.add(title.getText().toString());
+                String name=title.getText().toString();
+                View icon=find(tile,v->v instanceof FrameLayout&&v.getBackground() instanceof GradientDrawable);
+                check(icon!=null,"Missing icon "+name);
+                int color=((GradientDrawable)icon.getBackground()).getColor().getDefaultColor();
+                check(Color.alpha(color)==255&&1.05/(Color.luminance(color)+.05)>=3.5,"Weak icon contrast "+name);
+                Integer previous=palette.putIfAbsent(name,color);
+                check(previous==null||previous==color,"Icon color changed for "+name);
+                labels.add(name);
             }
         }
         return labels;

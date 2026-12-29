@@ -303,7 +303,7 @@ public final class LibraryView {
             return root;
         }
 
-        int columns(int w) { return grid ? Math.max(2, Math.min(6,(w-dp(18))/dp(164))) : 1; }
+        int columns(int w) { return grid ? Math.max(2, Math.min(9,(w-dp(18))/dp(164))) : 1; }
         void arrange() {
             layout.setText(grid ? "☰  List" : "⊞  Grid");
             layout.setContentDescription(grid ? "Switch to list" : "Switch to grid");

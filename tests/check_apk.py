@@ -52,6 +52,6 @@ with zipfile.ZipFile(sys.argv[1]) as apk, zipfile.ZipFile(sys.argv[2]) as ripple
     dex = apk.read("classes.dex")
     for dependency in ("com/arthenica/smartexception/PackageLoader","com/arthenica/ffmpegkit/FFmpegKit","com/google/zxing/BarcodeFormat","com/google/gson/Gson","kotlin/jvm/internal/Intrinsics"):
         assert ("L"+dependency+";").encode() in dex, dependency
-    for component in ("Main","ExportService","PdfActivity","PhotoActivity","PhotoEngine","PhotoEditor","HomeLayout","MediaEditor","PineActivity","Dashboard","PdfCatalog","Planner","Hardware","Timeline","Commands","Media","LibraryView"):
+    for component in ("Main","ExportService","PdfActivity","PhotoActivity","PhotoEngine","PhotoEditor","HomeLayout","MediaEditor","TrackStudio","TrackCanvas","MixGraph","TrackMonitor","Tracks","PineActivity","Dashboard","PdfCatalog","Planner","Hardware","Timeline","Commands","Media","LibraryView"):
         assert ("Lcom/plasticbuild/prism/" + component + ";").encode() in dex
     print(len(docs),"document assets,",len(aliases),"shared aliases,",len(native),"ARM64 libraries and both OCR models validated.")

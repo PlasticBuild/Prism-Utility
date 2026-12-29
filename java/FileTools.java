@@ -13,8 +13,7 @@ import static android.view.ViewGroup.LayoutParams.*;
 
 /** Catalog filtered for one readable, user-selected input. */
 final class FileTools {
-    private record Choice(String group,String title,int icon,int color,ToolHelp.Info help,Runnable run){}
-    private static final int PDF=0xffae4663, PINE=0xff167e76;
+    private record Choice(String id,String group,String title,int icon,int color,ToolHelp.Info help,Runnable run){}
     static void show(Main a,Uri uri,String name,String mime,long bytes) {
         final boolean video=mime.startsWith("video/");
         final int generation=a.generation;
@@ -60,24 +59,24 @@ final class FileTools {
         boolean video=mime.startsWith("video/"),audio=mime.startsWith("audio/");
         if(video||audio){
             String editor=video?"vedit":"aedit";
-            tools.add(new Choice(video?"Video":"Audio",Main.label(editor),video?6:8,Main.colors[video?0:8],Dashboard.editorHelp(video),()->{
+            tools.add(new Choice(editor,video?"Video":"Audio",Main.label(editor),video?6:8,ToolColors.editor(video),Dashboard.editorHelp(video),()->{
                 a.reset(editor);a.fromFiles=true;a.sources.add(uri.toString());a.go(3);
             }));
         }
         if(video||audio)for(int i=video?0:8;i<(video?(sound?8:7):11);i++){
             if((i==1||i==4)&&name.toLowerCase(Locale.ROOT).matches(".*[.](av1|obu)"))continue;
             int index=i;
-            tools.add(new Choice(i<7?"Video":"Audio",Main.labels[i],i,Main.colors[i],ToolHelp.media(i),()->media(a,index,uri,false)));
-            if(i==0)tools.add(new Choice("Video","Convert to AV1",0,Main.colors[0],ToolHelp.media(11),()->media(a,0,uri,true)));
+            tools.add(new Choice(Main.tools[i],i<7?"Video":"Audio",Main.labels[i],i,Main.colors[i],ToolHelp.media(i),()->media(a,index,uri,false)));
+            if(i==0)tools.add(new Choice("av1","Video","Convert to AV1",0,ToolColors.AV1,ToolHelp.media(11),()->media(a,0,uri,true)));
         }
         if(PhotoActivity.accepts(name,mime))for(int i=0;i<PhotoActivity.TITLES.length;i++){
             int index=i;
-            tools.add(new Choice("Photos",PhotoActivity.TITLES[i],25,PhotoActivity.COLORS[i],PhotoActivity.help(i),()->
+            tools.add(new Choice(ToolUsage.photo(i),"Photos",PhotoActivity.TITLES[i],25,PhotoActivity.COLORS[i],PhotoActivity.help(i),()->
                     a.startActivity(PhotoActivity.intent(a,index,uri))));
         }
         for(String[] row:PdfCatalog.TOOLS){
             if(!PdfInputs.accepts(row[2],name,mime))continue;
-            tools.add(new Choice("PDF editing  ·  "+row[0],row[1],24,PDF,ToolHelp.pdf(row),()->
+            tools.add(new Choice(row[2],"PDF editing  ·  "+row[0],row[1],Dashboard.pdfGlyph(row[0]),ToolColors.badge(row[2]),ToolHelp.pdf(row),()->
                 a.startActivity(new Intent(a,PdfActivity.class).putExtra("path",row[2])
                     .setDataAndType(uri,mime).putExtra("inputName",name))));
         }
@@ -86,7 +85,9 @@ final class FileTools {
             Utility u=pine.get(i);
             if(!PineInputs.accepts(u,name,mime,bytes))continue;
             int index=i;
-            tools.add(new Choice((u.getImage()?"Photos":"Pine Tools")+"  ·  "+u.getGroup(),u.getLabel(),u.getImage()?25:23,PINE,ToolHelp.pine(u),()->
+            String id=ToolUsage.pine(u);
+            tools.add(new Choice(id,(u.getImage()?"Photos":"Pine Tools")+"  ·  "+u.getGroup(),u.getLabel(),
+                    Dashboard.pineGlyph(u.getGroup()),ToolColors.badge(id),ToolHelp.pine(u),()->
                 a.startActivity(Pine.intent(a,index).setDataAndType(uri,mime).putExtra("inputName",name))));
         }
         LinearLayout box=a.box(false);
@@ -138,7 +139,9 @@ final class FileTools {
                 var icon=new Glyph(a,c.icon,0xffffffff);icon.setBackground(a.round(c.color,10));a.pad(icon,5,5);
                 line.addView(icon,a.dp(32),a.dp(32));a.gap(line,12);
                 line.addView(a.text(c.title,15,a.ink,true),a.weight());
-                line.addView(new Glyph(a,14,a.muted),a.dp(16),a.dp(16));
+                boolean pinned=ToolUsage.pinned(a,c.id)>0;
+                line.addView(new Glyph(a,pinned?22:14,pinned?a.accent:a.muted),a.dp(17),a.dp(17));
+                if(pinned)col.setStateDescription("Pinned to Home");
                 col.addView(line,MATCH_PARENT,WRAP_CONTENT);a.gap(col,4);
                 return col;
             }
@@ -146,16 +149,16 @@ final class FileTools {
         var adapter=new Choices();list.setAdapter(adapter);
         list.setOnItemClickListener((v,child,pos,id)->{
             var choice=adapter.items.get(pos);dialog.dismiss();
-            try{choice.run.run();keep(a,uri);}
+            try{choice.run.run();ToolUsage.visit(a,choice.id);keep(a,uri);}
             catch(RuntimeException e){a.toast("Unable to open this tool. Choose the file again.");}
         });
         list.setOnItemLongClickListener((v,child,pos,id)->{
             var choice=adapter.items.get(pos);
-            ToolHelp.show(a,choice.title,choice.help,choice.color,()->{
+            ToolHelp.show(a,choice.id,choice.title,choice.help,choice.color,()->{
                 dialog.dismiss();
-                try{choice.run.run();keep(a,uri);}
+                try{choice.run.run();ToolUsage.visit(a,choice.id);keep(a,uri);}
                 catch(RuntimeException e){a.toast("Unable to open this tool. Choose the file again.");}
-            });return true;
+            },adapter::notifyDataSetChanged);return true;
         });
         query.addTextChangedListener(new TextWatcher(){
             public void beforeTextChanged(CharSequence s,int p,int n,int m){}

@@ -176,13 +176,13 @@ final class ToolHelp {
     }
     private static View sample(Main a,String label,int id,int color){
         var box=a.box(false);box.setGravity(Gravity.CENTER);
-        var icon=new FrameLayout(a);icon.setBackground(a.round(Appearance.mix(a.panel,color,.18f),16));
-        icon.addView(new Glyph(a,id,a.accent),new FrameLayout.LayoutParams(a.dp(34),a.dp(34),Gravity.CENTER));
+        var icon=new FrameLayout(a);icon.setBackground(a.round(color,16));
+        icon.addView(new Glyph(a,id,Color.WHITE),new FrameLayout.LayoutParams(a.dp(34),a.dp(34),Gravity.CENTER));
         box.addView(icon,a.dp(68),a.dp(60));a.gap(box,7);
         var text=a.text(label,12,a.ink,true);text.setGravity(Gravity.CENTER);text.setMaxLines(2);
         box.addView(text,ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);return box;
     }
-    static void show(Main a,String name,Info detail,int color,Runnable open){
+    static void show(Main a,String id,String name,Info detail,int color,Runnable open,Runnable onPinChange){
         var content=a.box(false);content.setBackgroundColor(a.bg);a.pad(content,18,16);
         var heading=a.text(name,21,a.ink,true);heading.setAccessibilityHeading(true);content.addView(heading);
         a.gap(content,14);
@@ -195,6 +195,14 @@ final class ToolHelp {
         a.gap(content,16);
         var scroll=new ScrollView(a);scroll.addView(content);
         AlertDialog dialog=new AlertDialog.Builder(a).setView(scroll).create();
+        boolean pinned=ToolUsage.pinned(a,id)>0;
+        content.addView(a.button(pinned?"Unpin from Home":"Pin to Home",false,()->{
+            ToolUsage.pin(a,id,!pinned);
+            dialog.dismiss();
+            onPinChange.run();
+            Toast.makeText(a,pinned?"Removed from pinned tools":"Pinned to Home",Toast.LENGTH_SHORT).show();
+        }),ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);
+        a.gap(content,9);
         var buttons=a.box(true);buttons.addView(a.button("Close",false,dialog::dismiss),a.weight());a.gap(buttons,8);
         buttons.addView(a.button("Open tool",true,()->{dialog.dismiss();open.run();}),a.weight());
         content.addView(buttons);a.helpDialog=dialog;dialog.setOnDismissListener(d->{if(a.helpDialog==dialog)a.helpDialog=null;});

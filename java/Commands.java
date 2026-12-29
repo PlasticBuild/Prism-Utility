@@ -13,8 +13,12 @@ public final class Commands {
     }
 
     public static String[] build(String tool, List<Input> inputs, Map<String,String> opts, String out) {
+        return build(tool,inputs,opts,out,null);
+    }
+
+    static String[] build(String tool,List<Input> inputs,Map<String,String> opts,String out,Tracks project) {
         if (inputs.isEmpty()) throw bad("Choose a source file");
-        return new Commands().plan(tool, inputs, opts, out);
+        return new Commands().plan(tool,inputs,opts,out,project);
     }
     private final List<String> args = new ArrayList<>();
     private final List<String> graph = new ArrayList<>();
@@ -177,7 +181,7 @@ public final class Commands {
         graph.add(concat+"concat=n="+count+":v="+(video?1:0)+":a="+(audio?1:0)+(video?"[video]":"")+(audio?"[audio]":""));
     }
 
-    private List<String> picture(String tool, double speed) {
+    private List<String> picture(String tool, double speed, int defaultFps) {
         List<String> vf = new ArrayList<>();
         String crop = str("crop");
         if (!crop.isEmpty()) {
@@ -208,7 +212,7 @@ public final class Commands {
         if (speed!=1) vf.add("settb=AVTB,setpts=(PTS-STARTPTS)/"+num(speed));
         if (in(tool,"speed","vedit") && yes("smooth")) {
             vf.add("minterpolate=fps="+num(fps>0?fps:60)+":mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1");
-        } else if (fps>0 || speed!=1) vf.add("fps="+num(fps>0?fps:30));
+        } else if (fps>0 || speed!=1) vf.add("fps="+num(fps>0?fps:defaultFps));
         return vf;
     }
     private List<String> sound(String tool, double speed) {
@@ -216,12 +220,22 @@ public final class Commands {
         double volume=decimal("volume",100,0,2000);
         if ("reverse".equals(tool) && yes("reverseAudio")) af.add("areverse");
         if (speed!=1 && !"false".equals(str("slowAudio"))) {
-            while (speed<0.5) {af.add("atempo=0.5"); speed*=2;}
-            while (speed>2) {af.add("atempo=2"); speed/=2;}
-            af.add("atempo="+num(speed));
+            tempo(af,speed);
         }
         if (volume!=100) af.add("volume="+num(volume/100));
         return af;
+    }
+
+    static void tempo(List<String> filters,double speed) {
+        while (speed<0.5) {filters.add("atempo=0.5"); speed*=2;}
+        while (speed>2) {filters.add("atempo=2"); speed/=2;}
+        filters.add("atempo="+num(speed));
+    }
+
+    static String toSDR(Input input) {
+        String transfer=in(input.transfer,"arib-std-b67","hlg")?"arib-std-b67":"smpte2084";
+        return "zscale=pin=bt2020:min=bt2020nc:tin="+transfer+":p=bt2020:t=linear:npl=100,format=gbrpf32,"+
+                "zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p";
     }
 
     // All filter names, expressions and labels are fixed here. Values from
@@ -248,18 +262,23 @@ public final class Commands {
         if (yes("vignette")) vf.add("vignette");
     }
 
-    private void fades(List<String> filters, boolean video, double duration) {
+    private void fades(List<String> filters, boolean video, double duration, double offset) {
         String prefix=video?"v":"a", name=video?"fade":"afade";
         double in=decimal(prefix+"FadeIn",0,0,3600),out=decimal(prefix+"FadeOut",0,0,3600);
         if (out>0 && !(duration>0)) throw bad("A fade out requires a known duration");
         if (duration>0 && in+out>duration+.001)
             throw bad("The "+(video?"video":"audio")+" fades exceed the edited duration of "+num(duration)+" seconds");
+        if (in==0 && out==0) return;
+        // Fade timing belongs to the complete edit, even when auditioning from the playhead.
+        String pts=video?"setpts":"asetpts";
+        if (offset>0) filters.add(pts+"=PTS-STARTPTS+"+num(offset)+"/TB");
         if (in>0) filters.add(name+"=t=in:st=0:d="+num(in));
         if (out>0) filters.add(name+"=t=out:st="+num(Math.max(0,duration-out))+":d="+num(out));
+        if (offset>0) filters.add(pts+"=PTS-STARTPTS");
     }
 
     /** Apply cleanup and EQ to the source, then normalize and fade the final mix. */
-    private String editedAudio(String source,int extra,boolean hasMusic,List<String> filters,double duration) {
+    private String editedAudio(String source,int extra,boolean hasMusic,List<String> filters,double duration,double offset,boolean mix) {
         if (source!=null) {
             if (yes("denoise")) filters.add("afftdn=nr=12:nf=-35:tn=1");
             int cutoff=number("highpass",0,0,1000);
@@ -293,8 +312,8 @@ public final class Commands {
             finish.add("loudnorm=I="+num(decimal("lufs",-16,-35,-5))+":LRA=11:TP=-1.5");
             finish.add("aresample=48000");
         }
-        if (yes("limiter") || hasMusic) finish.add("alimiter=limit=0.96:level=0:latency=1");
-        fades(finish,false,duration);
+        if (yes("limiter") || hasMusic || (mix && !p.containsKey("limiter"))) finish.add("alimiter=limit=0.96:level=0:latency=1");
+        fades(finish,false,duration,offset);
         if (!finish.isEmpty()) {
             graph.add(source+String.join(",",finish)+"[master]");
             source="[master]";
@@ -418,7 +437,7 @@ public final class Commands {
         graph.add("["+(complex?type:source)+"]"+String.join(",",filters)+"["+type+"out]");
         return "["+type+"out]";
     }
-    private String[] plan(String tool,List<Input> inputs,Map<String,String> opts,String out) {
+    private String[] plan(String tool,List<Input> inputs,Map<String,String> opts,String out,Tracks project) {
         p=opts;
         Input src=inputs.get(0);
         boolean editor=in(tool,"vedit","aedit");
@@ -426,38 +445,48 @@ public final class Commands {
         boolean join=in(tool,"join","ajoin","intro");
         boolean reverse="reverse".equals(tool);
         if (join && inputs.size()<2) throw bad("Choose at least two files to join");
-        if (!join && inputs.size()>1) throw bad("Convert these files separately");
+        boolean mix=project!=null;
+        if (mix) {
+            if (!editor || video!=project.video) throw bad("Open the matching multitrack editor");
+            project.validate(inputs);
+            src=project.canvas(inputs);
+        } else if (!join && inputs.size()>1) throw bad("Convert these files separately");
         preview=yes("preview");
         format=preview?(video?"mp4":"m4a"):str("format",video?"mp4":"mp3").toLowerCase(Locale.US);
         String vc=preview?"h264":str("vcodec","auto");
         String ac=preview?"aac":str("acodec","auto");
         boolean muted=yes("mute") || str("acodec").equals("none") || format.equals("gif");
-        String external=(video || editor) && !muted?str("externalAudio"):"";
+        String external=!mix && (video || editor) && !muted?str("externalAudio"):"";
         String overlay=editor && video?str("overlayPng"):"";
-        String sub=video && !preview?str("externalSub"):"";
+        String sub=!mix && video && !preview?str("externalSub"):"";
         boolean audio=false;
-        for(Input i:inputs) audio |= i.hasAudio;
+        if (mix) audio=src.hasAudio;
+        else for(Input i:inputs) audio |= i.hasAudio;
         if (!video && !audio) throw bad("The source has no audio track");
         boolean original=audio && !muted && (external.isEmpty() || (editor?!yes("replaceMusic"):yes("addAudio")));
         audio=original || !external.isEmpty();
         if (!video && !audio) throw bad("Select an audio codec");
-        int track=number("atrack",0,0,1024);
-        int subtitle=preview?-1:number("strack",-1,-1,1024);
+        int track=mix?0:number("atrack",0,0,1024);
+        int subtitle=preview || mix?-1:number("strack",-1,-1,1024);
         double speed=tool.equals("speed")?decimal("speed",0.5,0.05,32):!video||editor?decimal("speed",1,0.05,32):1;
-        List<double[]> cuts=ranges(str("ranges"),src.duration,yes("remove"));
+        List<double[]> cuts=mix?List.of():ranges(str("ranges"),src.duration,yes("remove"));
         double edited=cuts.isEmpty()?src.duration:0;
         for(double[] r:cuts) edited+=r[1]-r[0];
+        double seek=mix && preview?decimal("previewFrom",0,0,edited):0;
+        if (mix && seek>=edited) throw bad("Move the playhead before the end of the project");
+        double end=mix && preview?Math.min(edited,seek+decimal("previewSeconds",5,.01,86400)*speed):edited;
+        double offset=seek/speed;
         edited/=speed;
         if (!cuts.isEmpty() && (join || reverse)) throw bad("Cut the source before joining or reversing");
-        boolean complex=join || cuts.size()>1;
+        boolean complex=mix || join || cuts.size()>1;
         if (complex && (subtitle>=0 || !sub.isEmpty())) throw bad("Add subtitles after joining sections");
         boolean fast=yes("fast") && !preview && !complex && in(tool,"cut","acut");
-        List<String> vf=video?picture(tool,speed):new ArrayList<>();
+        List<String> vf=video?picture(tool,speed,mix?project.fps:30):new ArrayList<>();
         List<String> af=audio?sound(tool,speed):new ArrayList<>();
         List<String> videoFades=new ArrayList<>();
         if (editor && video) {
             grade(vf);
-            fades(videoFades,true,edited);
+            fades(videoFades,true,edited,offset);
             if (overlay.isEmpty()) vf.addAll(videoFades);
             if (speed!=1 && (subtitle>=0 || !sub.isEmpty())) throw bad("Apply subtitles after changing playback speed");
         }
@@ -468,9 +497,7 @@ public final class Commands {
         }
         if (video && !vc.equals("copy") && src.hdr && (preview || (!yes("hdr") && !yes("tenbit"))) &&
                 in(src.transfer,"arib-std-b67","hlg","smpte2084","pq")) {
-            String transfer=in(src.transfer,"arib-std-b67","hlg")?"arib-std-b67":"smpte2084";
-            vf.add("zscale=pin=bt2020:min=bt2020nc:tin="+transfer+":p=bt2020:t=linear:npl=100,format=gbrpf32,"+
-                    "zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p");
+            vf.add(toSDR(src));
         }
         if (ac.equals("auto")) ac=fast && af.isEmpty()?"copy":autoA(format);
         if (video && vc.equals("copy") && (complex || !overlay.isEmpty() || !vf.isEmpty() || ((yes("tenbit") || yes("hdr")) && !src.hdr) || number("vbitrate",0,0,2000000)>0))
@@ -498,14 +525,25 @@ public final class Commands {
             secondStart=yes("reverseAudio")?backward:forward;
             splitAudio=original && Math.abs(secondStart-start)>0.00001;
         }
-        for(Input input:inputs) {
+        int next=0,audioInput=0;
+        if (mix) {
+            for(MixGraph.Read read:MixGraph.plan(project,inputs,graph,original,seek,end)) {
+                // Each clip seeks independently. Cap decoder threads per open clip on phones.
+                if (!read.picture()) add("-vn");
+                else if ("av1".equals(read.input().vcodec)) add("-c:V:0","libdav1d");
+                if (!read.sound()) add("-an");
+                add("-sn","-dn","-threads","1");
+                open(read.input().path,read.seek(),read.seconds());
+                next++;
+            }
+        } else for(Input input:inputs) {
             // Select the bundled CPU decoder for the first real video stream
             // only. A cover image or another clip may use a different codec.
             if (video && !"copy".equals(vc) && "av1".equals(input.vcodec))
                 add("-c:V:0","libdav1d","-threads:V:0",""+number("threads",4,1,64));
             open(input.path,start,length);
+            next++;
         }
-        int next=inputs.size(),audioInput=0;
         if (splitAudio) { audioInput=next++; open(src.path,secondStart,length); }
         int extraIndex=next;
         if (!external.isEmpty()) {
@@ -519,7 +557,7 @@ public final class Commands {
         if (!sub.isEmpty()) open(sub,start,length);
         int overlayIndex=next+(sub.isEmpty()?0:1);
         if (!overlay.isEmpty()) open(overlay,0,0);
-        if (complex) splice(inputs,cuts,video,original,track);
+        if (complex && !mix) splice(inputs,cuts,video,original,track);
         String videoMap=video?map(complex,true,"0:V:0",vf):null;
         if (!overlay.isEmpty()) {
             String pos=switch(str("captionPosition","bottom")){
@@ -530,7 +568,8 @@ public final class Commands {
             String srcLabel=videoMap.startsWith("[")?videoMap:"["+videoMap+"]";
             double from=decimal("captionStart",0,0,86400),until=decimal("captionEnd",0,0,86400);
             if ((until>0 && until<=from) || (edited>0 && from>=edited)) throw bad("Check the title start and end times");
-            String when=until>0?"between(t,"+num(from)+","+num(until)+")":"gte(t,"+num(from)+")";
+            String clock=offset>0?"t+"+num(offset):"t";
+            String when=until>0?"between("+clock+","+num(from)+","+num(until)+")":"gte("+clock+","+num(from)+")";
             graph.add(srcLabel+"["+overlayIndex+":v:0]overlay=x=(W-w)/2:y="+pos+":enable='"+when+"'"
                     +(videoFades.isEmpty()?"":","+String.join(",",videoFades))+"[captioned]");
             videoMap="[captioned]";
@@ -538,7 +577,7 @@ public final class Commands {
         String audioMap,extraMap=null;
         if (editor && audio) {
             String source=original?(complex?"[audio]":"[0:a:"+track+"]"):null;
-            audioMap=editedAudio(source,extraIndex,!external.isEmpty(),af,edited);
+            audioMap=editedAudio(source,extraIndex,!external.isEmpty(),af,edited,offset,mix);
             if (audioMap.startsWith("[") && ac.equals("copy")) throw bad("Choose an audio encoder instead of Copy for these edits");
         } else {
             audioMap=original?map(complex,false,audioInput+":a:"+track,af):null;
@@ -564,7 +603,8 @@ public final class Commands {
         if ((!external.isEmpty() || speed!=1 || !sub.isEmpty()) && !join && !reverse) {
             cap=edited;
         }
-        if (preview) cap=cap>0?Math.min(5,cap):5;
+        if (mix) cap=(end-seek)/speed;
+        else if (preview) cap=cap>0?Math.min(5,cap):5;
         if (cap>0) add("-t",num(cap));
         if (fast) add("-avoid_negative_ts","make_zero");
         if (yes("stripMetadata")) add("-map_metadata","-1");
