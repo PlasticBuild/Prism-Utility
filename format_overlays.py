@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Build local fixes for document import, conversion and printing."""
 
+from pathlib import Path
+from wp_overlay import TEXT_PDF
+
 XML_TO_PDF_JS = '''function prismXmlCells(node,label){
  const cells=Object.create(null);
  if(!Y(node)){cells[label]=node;return cells}
@@ -83,7 +86,18 @@ LEGACY_TIMEOUT_JS='''async function prismConvert(owner,engine,bytes,ext){
 def legacy_timeout(source):
     old = 'a=await n.convert(r,{outputFormat:`pdf`,inputFormat:i})'
     assert source.count(old) == 1
-    return LEGACY_TIMEOUT_JS + source.replace(old, 'a=await prismConvert(this,n,r,i)')
+    source = source.replace(old, 'a=await prismConvert(this,n,r,i)')
+    replacements={
+        'initialize(e){if(this.initialized)': 'initialize(e){if(prismTextOnly){this.initialized=true;return Promise.resolve()}if(this.initialized)',
+        'isReady(){return this.initialized&&this.converter!==null}': 'isReady(){return this.initialized&&(prismTextOnly||this.converter!==null)}',
+        'async convertToPdf(e){let t=this.session': 'async convertToPdf(e){if(prismTextOnly)return prismOfficeText(e);let t=this.session'
+    }
+    for previous, updated in replacements.items():
+        assert source.count(previous)==1
+        source=source.replace(previous,updated)
+    readers = ['office.js','docs.js','sheets.js','slides.js']
+    helpers = [Path(__file__).with_name(name).read_text(encoding='utf8') for name in readers]
+    return '\n'.join([LEGACY_TIMEOUT_JS,source,TEXT_PDF,*helpers])
 
 
 def markdown_print(source):

@@ -188,14 +188,21 @@ async function prismLegacyPdf(file){
   prismCheck(file.size<=16*1024*1024,'Choose a legacy text document smaller than 16 MiB.');
   const data=new Uint8Array(await file.arrayBuffer());
   const sheets=/\.wpd$/i.test(file.name)?prismWordPerfect(data):await prismWorks(data);
-  prismCheck(sheets.length<=500 && sheets.reduce((n,s)=>n+s.body.length+s.header.length+s.footer.length,0)<=1000000,
+  return prismTextPdf(file,sheets);
+}
+"""
+
+TEXT_PDF = r"""
+function prismCheckSize(test,issue){if(!test)throw new Error(issue);}
+async function prismTextPdf(file,sheets){
+  prismCheckSize(sheets.length<=500 && sheets.reduce((n,s)=>n+s.body.length+s.header.length+s.footer.length,0)<=1000000,
              'This document is too large for text conversion.');
   const api=await import('./es-BaHijgnO.js');
   api.n();const {a:PDFDocument}=api;
   const doc=await PDFDocument.create();
   doc.registerFontkit((await import('./fontkit.es-BtEsPlXE.js')).t);
   const res=await fetch('/pdfjs-viewer/standard_fonts/LiberationSans-Regular.ttf');
-  prismCheck(res.ok,'The bundled font is not available.');
+  prismCheckSize(res.ok,'The bundled font is not available.');
   const font=await doc.embedFont(await res.arrayBuffer(),{subset:true});
   doc.setTitle(file.name.replace(/\.[^.]+$/,''));
   doc.setCreator('Prism Utility');
@@ -203,7 +210,7 @@ async function prismLegacyPdf(file){
   let page,y;
   for(const sheet of sheets){
     function begin(){
-      prismCheck(doc.getPageCount()<500,'Too many pages for this device.');
+      prismCheckSize(doc.getPageCount()<500,'Too many pages for this device.');
       page=doc.addPage([612,792]);y=708;
       if(sheet.header)page.drawText(sheet.header,{font,x:margin,y:752,size:10,lineHeight:12,maxWidth:504});
       if(sheet.footer)page.drawText(sheet.footer,{font,x:margin,y:44,size:10,lineHeight:12,maxWidth:504});
@@ -241,7 +248,7 @@ def wp_import(source):
     source = source.replace(old, 'let n={convertToPdf:prismLegacyPdf};if(r.files.length===1)')
     source = source.replace('Successfully converted ${e.name} to PDF.', 'Converted ${e.name} as text. Check page layout and embedded objects against the original.')
     source = source.replace('Successfully converted ${r.files.length} files to PDF.', 'Converted ${r.files.length} files as text. Check page layout and embedded objects against the originals.')
-    return source + '\n' + READER
+    return source + '\n' + READER + TEXT_PDF
 
 
 WP_PATCHES = {
