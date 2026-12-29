@@ -200,7 +200,18 @@ final class ArchiveEditorCheck {
                 if(!(Boolean)field(extract,"indexed"))tap(extract,"Run archive task");
             }
             expect("archive contents "+archive,()->ready(extract)&&named(root(extract),IMAGE)!=null&&named(root(extract),TEXT)!=null);
-            if(selective)tap(extract,IMAGE);
+            if(selective){
+                // A CheckBox with only a checked-change listener can toggle and return false
+                // from performClick. Check the selection itself, then verify the exported files.
+                ui(()->{
+                    CheckBox image=(CheckBox)named(root(extract),IMAGE);
+                    check(image.isChecked(),"Image should start selected");
+                    image.performClick();
+                    check(!image.isChecked(),"Image should be deselected");
+                });
+                expect("selective extraction state",()->named(root(extract),IMAGE) instanceof CheckBox image
+                    &&!image.isChecked()&&named(root(extract),TEXT) instanceof CheckBox text&&text.isChecked());
+            }
             String folder=base+"-out";
             fill(extract,"Folder name",folder);
             layout(extract);

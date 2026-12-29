@@ -399,6 +399,8 @@ public final class ArchiveActivity extends Activity {
         LinearLayout stage=box(wide);
         root.addView(stage,new LinearLayout.LayoutParams(MATCH_PARENT,0,1));
         settings=new ScrollView(this);
+        settings.setScrollBarStyle(View.SCROLLBARS_OUTSIDE_INSET);
+        settings.setPadding(0,0,dp(5),dp(8));
         LinearLayout options=box(false);settings.addView(options,MATCH_PARENT,WRAP_CONTENT);
         if(wide){
             LinearLayout side=box(false);
@@ -453,7 +455,7 @@ public final class ArchiveActivity extends Activity {
         }
         parent.addView(summary,MATCH_PARENT,WRAP_CONTENT);space(parent,6);
         rows=new ListView(this);rows.setDivider(null);rows.setDividerHeight(0);rows.setBackground(round(panel,16));
-        rows.setClipToOutline(true);rows.setItemsCanFocus(true);rows.setScrollbarFadingEnabled(false);
+        rows.setScrollBarStyle(View.SCROLLBARS_INSIDE_INSET);rows.setClipToOutline(true);rows.setItemsCanFocus(true);rows.setScrollbarFadingEnabled(false);
         rows.setAdapter(new Contents());rows.setSelection(Math.min(n-1,first));
         rows.setOnTouchListener((v,e)->{
             if(e.getActionMasked()==MotionEvent.ACTION_DOWN&&

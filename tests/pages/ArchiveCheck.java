@@ -44,6 +44,7 @@ public final class ArchiveCheck {
         Files.write(new File(source,"empty.txt").toPath(),new byte[0]);
         Files.write(new File(one,"value.bin").toPath(),content);
         StringBuilder report=new StringBuilder("PASS: archive checks");
+        List<String> failures=new ArrayList<>();
         for(String format:List.of("zip","7z","tar","tar.gz","tar.bz2","tar.xz","tar.zst","tar.lz4","gz","bz2","xz","zst","lz4")){
             boolean primary=format.equals("zip")||format.equals("7z");
             if(!nativeFilters&&!primary)continue;
@@ -70,10 +71,15 @@ public final class ArchiveCheck {
                         ArchiveEngine.test(archive,"incorrect",progress);
                         throw new AssertionError("Password not enforced");
                     }catch(IOException expected){}
-                }catch(Throwable e){throw new AssertionError("Archive round trip "+format+" mode "+mode,e);}
+                }catch(Throwable e){
+                    Throwable reason=e;
+                    while(reason.getCause()!=null&&reason.getCause()!=reason)reason=reason.getCause();
+                    failures.add(format+" mode "+mode+" "+reason+" at "+reason.getStackTrace()[0]);
+                }
             }
             report.append(' ').append(format);
         }
+        if(!failures.isEmpty())throw new AssertionError("Archive check failures "+failures);
         for(String method:List.of("LZMA","Deflate","BZip2")){
             File archive=new File(root,"sample-"+method+".7z");
             ArchiveEngine.compress(one,archive,"7z",5,"",method,1024,progress);
@@ -88,7 +94,13 @@ public final class ArchiveCheck {
             Files.write(rar.toPath(),Base64.getDecoder().decode("UmFyIRoHAQAzkrXlCgEFBgAFAQGAgAA4MAZjLAIDC50ABJ0ApIMCtEOglYAAAQ5oZWxsb3dvcmxkLnR4dAoDE34Oq1tW6Q4aaGVsbG8gbGliYXJjaGl2ZSB0ZXN0IHN1aXRlIQodd1ZRAwUEAA=="));
             ArchiveEngine.extract(rar,dst,null,"",progress);
             check(new String(Files.readAllBytes(new File(dst,"helloworld.txt").toPath()),UTF_8).equals("hello libarchive test suite!\n"),"RAR5");
-            report.append(" RAR5");
+            // The matching test_read_format_rar5_compressed.rar.uu fixture checks decompression.
+            Files.write(rar.toPath(),Base64.getDecoder().decode("UmFyIRoHAQDz4YLrCwEFBwAGAQGAgIAAicZf2iYCAwvpAgSwCaSDAs1wynyABQEIdGVzdC5iaW4KAxOLV6xb+BitHsr0ZQEnZWBUH1V2Xb+UknHJz2WWWQxw2WWTGMWSE4ZCSSThkJCSSSQk45JJIQhJJCEJJJCSSEISEs21b3t9Mw6AfR0Drj+eup/3Qf732vfdea86X+gAQAEAyCCfn49vX08vHv7uzr6uno5+Xk4+Lh4N/d3NrZ19bV1NPS0M/NzMrJyMfGxcTDwb+9vLu5uLe2tbSzsrGvrq2rqqmnpaSjoqGgn52cm5mXlpSTSyUjIR6FAfjoyKiYc6cNmoaEgoB+fHt6eHZ0c3Jxb21raWdlY2FfXVtZV1VTITf1/I/QJT6JTn+ESXRYowZ5YXajgppimUF+ZC0XadRjLDOMCoR/+glMZpCl9lUKxWVguLAZFoNy4HdeEGwA8xBIyCeZhWNAumoZbYN5uHg4Bgcg+uYROgpnYYDwNt6Hu9h1fQjfxYQI0YMecKHk0Jg2L44OY6HCIEqeGFFjtjQ/nxUIBsIQ0IhNIxnJAvJQAdd1ZRAwUEAA=="));
+            ArchiveEngine.extract(rar,dst,null,"",progress);
+            byte[] rarData=Files.readAllBytes(new File(dst,"test.bin").toPath());
+            var crc=new java.util.zip.CRC32();crc.update(rarData);
+            check(rarData.length==1200&&crc.getValue()==2093641933L,"Compressed RAR5 data");
+            report.append(" RAR5 (stored and compressed)");
         }
         for(String bad:List.of("/tmp/abs","../unwanted","C:\\outside","root/../leaf","./","a\0b")){
             try{ArchiveEngine.safeName(bad);throw new AssertionError("Path accepted "+bad);}

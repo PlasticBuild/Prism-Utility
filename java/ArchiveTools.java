@@ -29,8 +29,8 @@ enum ArchiveTools {
         return switch(ext){
             case "7z","zip","zipx","rar","tar","tgz","gz","gzip","tbz","tbz2","bz2","bz","bzip2","txz","xz",
                     "tzst","zst","zstd","lz4","tlz4","jar","war","apk","xapk","apks","cbz","cbr","cb7","epub",
-                    "iso","cab","cpio","ar","deb","lha","lzh","z","lzma","lz","xar" -> true;
-            default -> mime.toLowerCase(Locale.ROOT).matches("application/(x-)?(zip(-compressed)?|7z-compressed|rar(-compressed)?|vnd.rar|tar|gzip|bzip2|xz|lz4|zstd|x-iso9660-image)");
+                    "iso","cab","cpio","ar","deb","lha","lzh","z","lzma","lz" -> true;
+            default -> mime.toLowerCase(Locale.ROOT).matches("application/(x-)?(zip(-compressed)?|7z-compressed|rar(-compressed)?|vnd.rar|tar|gzip|bzip2|xz|lz4|zstd|iso9660-image)");
         };
     }
 }

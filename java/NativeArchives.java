@@ -70,7 +70,7 @@ final class NativeArchives {
             Archive.readSupportFormatRar(r);Archive.readSupportFormatRar5(r);
             Archive.readSupportFormatIso9660(r);Archive.readSupportFormatCab(r);
             Archive.readSupportFormatAr(r);Archive.readSupportFormatCpio(r);
-            Archive.readSupportFormatLha(r);Archive.readSupportFormatXar(r);
+            Archive.readSupportFormatLha(r);
             Archive.readSupportFormatRaw(r);
             if(!password.isEmpty())Archive.readAddPassphrase(r,bytes(password));
             Archive.readOpenFileName(r,bytes(file.getAbsolutePath()),ArchiveEngine.BLOCK);
