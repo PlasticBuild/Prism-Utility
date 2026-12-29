@@ -22,6 +22,7 @@ final class TrackStudio {
     private static final Gson JSON=new Gson();
     private final Main a;
     Tracks project;
+    TrackMonitor.Still still;
     private final ArrayDeque<Tracks> undo=new ArrayDeque<>(),redo=new ArrayDeque<>();
     private final ArrayList<Integer> pending=new ArrayList<>();
     private int placement; // new layers, append, insert, audio layer, video layer
@@ -44,7 +45,7 @@ final class TrackStudio {
         monitor=null;timeline=null;inspector=null;stamp=undoKey=redoKey=null;
     }
     void clear(){
-        detach();undo.clear();redo.clear();pending.clear();placement=panel=0;project=null;
+        detach();still=null;undo.clear();redo.clear();pending.clear();placement=panel=0;project=null;
     }
     void save(Bundle state){
         if(active())state.putString("studio",JSON.toJson(project));
@@ -60,6 +61,7 @@ final class TrackStudio {
     boolean hasProjects(){return !projects().getAll().isEmpty();}
     private static final class Draft {
         Tracks project;
+    TrackMonitor.Still still;
         ArrayList<String> files;
         HashMap<String,String> options;
     }
@@ -172,7 +174,7 @@ final class TrackStudio {
         for(String path:paths){
             if(placement<0){
                 int i=-placement-1;
-                if(i<a.sources.size()){a.sources.set(i,path);a.failed.remove(path);}
+                if(i<a.sources.size()){a.sources.set(i,path);still=null;a.failed.remove(path);}
                 placement=0;break;
             }
             if(pending.size()+project.count()>=MAX_CLIPS){a.toast("Use up to 64 clips per project.");break;}

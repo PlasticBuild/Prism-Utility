@@ -116,7 +116,10 @@ final class TrackCanvas extends View {
         for(long i=(long)Math.floor(offset/period);i*period<=Math.min(LIMIT,offset+span());i++){
             double t=i*period;float x=px(t);
             rect(c,x,ruler-density*7,x+density,h-density*9,0,grid);
-            text(c,clock(t,period<1),x+3*density,ruler-13*density,67*density,a.muted,11,false);
+            String label=clock(t,period<1);
+            font.setTextSize(11*density);font.setTypeface(Typeface.DEFAULT);
+            if(x>=axis&&x+font.measureText(label)+5*density<=w)
+                text(c,label,x+3*density,ruler-13*density,67*density,a.muted,11,false);
             for(int j=1;j<5;j++){
                 float minor=px(t+period*j/5);
                 rect(c,minor,ruler-4*density,minor+density,ruler,0,grid);

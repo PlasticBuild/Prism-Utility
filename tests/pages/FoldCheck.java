@@ -34,6 +34,8 @@ final class FoldCheck {
         await("phone timeline",()->project()!=null&&count()==1&&layout(false));
         // A metadata callback can trigger one final refresh after source selection.
         await("ready timeline",()->layout(false)&&canvas().isLaidOut());
+        await("phone video frame",this::frameReady);
+        await("timeline thumbnails",()->((android.util.LruCache<?,?>)field(canvas(),"cache")).size()>0);
         LayoutShot.save(inst,main,"timeline");
         // Select the first clip and scrub the ruler to its midpoint, using real view events.
         ui(()->gesture(.5,false,0,0));
@@ -55,12 +57,14 @@ final class FoldCheck {
         await("cross-track move",()->clips(lanes().get(0)).size()==1&&clips(lanes().get(1)).size()==1
                 &&(Double)field(clips(lanes().get(1)).get(0),"start")>.54&&(Integer)field(project(),"selectedLane")==1);
         tap("Clip");
+        await("moved video frame",this::frameReady);
         String[] snapshot=new String[1];
         ui(()->snapshot[0]=fingerprint());
         try{
             size("1200x900");
             await("unfolded two-pane editor",()->layout(true));
             ui(()->check(snapshot[0].equals(fingerprint()),"Project changed while unfolding"));
+            await("unfolded video frame",this::frameReady);
             LayoutShot.save(inst,main,"timeline");
             boolean[] previous=new boolean[1];
             ui(()->previous[0]=(Boolean)field(main,"expanded"));
@@ -72,8 +76,9 @@ final class FoldCheck {
         }finally{size("480x800");}
         await("refolded single-pane editor",()->layout(false));
         ui(()->check(snapshot[0].equals(fingerprint()),"Project changed after refolding"));
+        await("refolded video frame",this::frameReady);
         saveAndReopen(snapshot[0]);
-        return "PASS: selected, scrubbed, split, undid, redid, trimmed, moved across tracks and saved/reopened a project. Editing mode toggled. Selection and playhead survived 480→1200→480dp.\n";
+        return "PASS: selected, scrubbed, split, undid, redid, trimmed, moved across tracks and saved/reopened a project. Editing mode toggled. Verified preview image and thumbnails. Selection and playhead survived 480→1200→480dp.\n";
     }
     private void choose(String title){
         await("dialog option "+title,()->{
@@ -121,6 +126,22 @@ final class FoldCheck {
             String output=new String(in.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8);
             check(!output.contains("Error"),"Resize failed "+output);
         }
+    }
+    private boolean frameReady(){
+        var studio=field(main,"studio");
+        var monitor=(android.widget.ImageView)field(studio,"monitor");
+        var still=field(studio,"still");
+        if(monitor==null||still==null||!field(still,"scene").equals(field(monitor,"next")))return false;
+        if(!(monitor.getDrawable() instanceof android.graphics.drawable.BitmapDrawable art))return false;
+        // The test pattern contains saturated colors. Blank frames and error text must not pass.
+        var b=art.getBitmap();
+        int vivid=0;
+        for(int i=1;i<10;i++)for(int j=1;j<10;j++){
+            int pixel=b.getPixel(i*b.getWidth()/10,j*b.getHeight()/10);
+            int r=(pixel>>16)&255,g=(pixel>>8)&255,blue=pixel&255;
+            if(Math.max(r,Math.max(g,blue))-Math.min(r,Math.min(g,blue))>55)vivid++;
+        }
+        return vivid>20;
     }
     private boolean layout(boolean wide){
         if((Integer)field(main,"page")!=3||(Boolean)field(main,"twoPane")!=wide)return false;
