@@ -18,6 +18,16 @@ def check(data, key):
                 assert len(doc[0].get_drawings()) >= 5
             if key=="merge-pdf":
                 assert len(doc)==6
+            if key=="crop-pdf":
+                assert len(doc)==3 and all(p.rect.width<259 and p.rect.height<335 for p in doc)
+            if key=="edit-pdf":
+                assert any(a.type[1]=="Square" for page in doc for a in page.annots())
+            if key=="sign-pdf":
+                assert len([x for x in doc[0].get_xobjects() if x[1].startswith("FlatAnnot-")])>=2
+            if key=="add-stamps":
+                assert any(a.type[1]=="Stamp" for page in doc for a in page.annots()) or len(doc[0].get_images())>1
+            if key=="pdf-workflow":
+                assert "Prism sample 3" in doc[0].get_text()
             if key=="digital-sign-pdf":
                 assert b"/ByteRange" in data
             return "PDF reopened"

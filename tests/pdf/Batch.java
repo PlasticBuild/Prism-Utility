@@ -31,6 +31,39 @@ public final class Batch extends Instrumentation {
             return new String(in.readAllBytes(), "UTF-8");
         }
     }
+    /** Open the actual print screen without starting a printer or selecting a destination. */
+    private void checkPrint() throws Exception {
+        String url="https://prism.invalid/markdown-to-pdf.html";
+        runOnMainSync(()->web.loadUrl(url));
+        boolean submitted=false;
+        for(int i=0;i<60 && !gone && !submitted;i++){
+            Thread.sleep(350);
+            CompletableFuture<String> result=new CompletableFuture<>();
+            runOnMainSync(()->web.evaluateJavascript("""
+                (() => {
+                    const md=document.querySelector('#mdTextarea');
+                    if(!md || !document.querySelector('#mdExport'))return false;
+                    md.value='# Prism preview';
+                    md.dispatchEvent(new Event('input',{bubbles:true}));
+                    setTimeout(()=>document.querySelector('#mdExport').click(),750);
+                    return true;
+                })()
+            """,result::complete));
+            submitted="true".equals(result.get(5, TimeUnit.SECONDS));
+        }
+        if(!submitted)return;
+        android.app.UiAutomation ui=getUiAutomation();
+        for(int i=0;i<32;i++){
+            Thread.sleep(500);
+            var root=ui.getRootInActiveWindow();
+            if(root!=null&&String.valueOf(root.getPackageName()).contains("printspooler")){
+                log("QA!print markdown-to-pdf true");
+                ui.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK);
+                return;
+            }
+        }
+        log("QA!print markdown-to-pdf false");
+    }
     public void onStart(){
         int status=0;
         try{
@@ -96,6 +129,7 @@ public final class Batch extends Instrumentation {
                 +Integer.parseInt(options.getString("count","1"))+");true;";
             runOnMainSync(()->web.evaluateJavascript(cmd,x->log("Submitted "+x)));
             if(!done.await(1800,TimeUnit.SECONDS)||gone)throw new Exception("Incomplete WebView run");
+            if(names.contains("markdown-to-pdf"))checkPrint();
             status=-1;
         }catch(Throwable t){log(android.util.Log.getStackTraceString(t));}
         finish(status,new Bundle());
