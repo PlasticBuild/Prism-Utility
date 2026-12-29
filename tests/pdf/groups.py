@@ -12,6 +12,6 @@ elif len(sys.argv) == 2:
     tools = subset
 # Check lightweight and repaired imports first, then run the remaining editors.
 first = "vsd pub wpd wps word excel powerpoint odt ods odp odg rtf pages xml".split()
-tools.sort(key=lambda name: (name.split("-")[0] not in first, not name.endswith("-to-pdf"),name))
+if len(sys.argv)!=2: tools.sort(key=lambda name: (name.split("-")[0] not in first, not name.endswith("-to-pdf"),name))
 for i in range(0, len(tools), 6):
     print(",".join(tools[i:i+6]))

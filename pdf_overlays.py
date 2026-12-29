@@ -72,7 +72,18 @@ def worker_exports(source):
     return source + "\nexport { xb as WorkerMessageHandler };\n"
 
 
+def viewer_worker_path(source):
+    # URL resolution for a Worker permits a bare filename, import() does not.
+    return source.replace('value: "pdf.worker.mjs"', 'value: "./pdf.worker.mjs"')
+
+
 PATCHES = {
+    "pdfjs-viewer/viewer.mjs": (
+        "bb951611402be61c87e63fbb8cf30c354fb386c969fe717b4998cf73eb74a2e5", viewer_worker_path
+    ),
+    "pdfjs-viewer/pdf_viewer.mjs": (
+        "f56f6c531dfb6e487ce72a4fe59dec4495e462cc18af4a453a79a38f5f59b7ad", viewer_worker_path
+    ),
     "assets/pdf.worker-C317IdDw.js": (
         "20fccdda6f1a48c6a563a42ea6d33d7e47dd50191ad6a2f51c8fb300fa966dec", worker_exports
     ),

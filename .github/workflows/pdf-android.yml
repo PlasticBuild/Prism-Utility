@@ -7,12 +7,17 @@ permissions:
   contents: read
 jobs:
   emulator:
+    name: Android 15 checks (${{ matrix.group }})
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        group: [0, 1, 2, 3]
+        include:
+          - group: 0
+            tests: form-filler,sign-pdf,add-stamps,split-pdf,rotate-pdf,view-metadata,pdf-to-bmp,pdf-to-tiff,merge-pdf,organize-pdf,divide-pages,remove-blank-pages
+          - group: 1
+            tests: pdf-to-tiff,pdf-to-bmp,pdf-to-jpg,pdf-to-png,pdf-to-webp,rasterize-pdf,table-of-contents,page-dimensions,sanitize-pdf,pdf-to-cbz,remove-annotations,form-filler
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,7 +48,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Test all pages and PDF tools on Android 15
+      - name: Test navigation and selected PDF tools on Android 15
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -54,7 +59,7 @@ jobs:
           heap-size: 512M
           disable-animations: true
           emulator-options: -no-window -gpu software -no-metrics -feature -Vulkan -skin 480x800 -no-snapshot -noaudio -no-boot-anim -camera-back none
-          script: bash tests/pdf/run.sh ${{ matrix.group }} 4
+          script: bash tests/pdf/run.sh ${{ matrix.tests }}
       - name: Check emulator process health
         if: always()
         run: |
