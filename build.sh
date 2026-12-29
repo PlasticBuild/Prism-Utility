@@ -34,11 +34,14 @@ with zipfile.ZipFile(o/'base.apk','a') as z:
    for n in pack.namelist():
     assert n.startswith('offline-pdf/') and '..' not in n.split('/')
     z.writestr('assets/'+n,pack.read(n),zipfile.ZIP_DEFLATED,2)
+  from pdf_overlays import PATCHES, overlay
+  for path in PATCHES:
+   z.writestr('assets/prism-pdf/'+path,overlay(path,z.read('assets/offline-pdf/'+path)),zipfile.ZIP_DEFLATED,2)
  z.write('lib/'+abi+'/libplanner.so','lib/'+abi+'/libplanner.so')
 PY
 "$bt/zipalign" -f -P 16 4 "$out/base.apk" "$out/aligned.apk"
 : "${KEYSTORE:=../prism-test.p12}"
 : "${PASSFILE:=../prism-test.pass}"
-"$bt/apksigner" sign --ks "$KEYSTORE" --ks-pass "file:$PASSFILE" --out "$out/Prism-Utility-0.2.1.apk" "$out/aligned.apk"
-"$bt/apksigner" verify --verbose "$out/Prism-Utility-0.2.1.apk"
-"$bt/zipalign" -c -P 16 4 "$out/Prism-Utility-0.2.1.apk"
+"$bt/apksigner" sign --ks "$KEYSTORE" --ks-pass "file:$PASSFILE" --out "$out/Prism-Utility-0.2.2.apk" "$out/aligned.apk"
+"$bt/apksigner" verify --verbose "$out/Prism-Utility-0.2.2.apk"
+"$bt/zipalign" -c -P 16 4 "$out/Prism-Utility-0.2.2.apk"

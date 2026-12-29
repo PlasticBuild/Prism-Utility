@@ -6,6 +6,7 @@ import android.content.res.AssetManager;
 import android.graphics.*;
 import android.net.Uri;
 import android.os.*;
+import android.print.PrintManager;
 import android.provider.OpenableColumns;
 import android.text.TextUtils;
 import android.view.*;
@@ -74,7 +75,7 @@ public final class PdfActivity extends Activity {
         title.setTextColor(Color.WHITE);
         title.setTextSize(17);
         bar.addView(title,new LinearLayout.LayoutParams(0,-2,1));
-        bar.addView(button("Home","Return to all tools",this::finish),dp(70),-1);
+        bar.addView(button("Tools","Return to the tool list",this::finish),dp(70),-1);
         root.addView(bar,-1,dp(52));
         loading=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
         root.addView(loading,-1,dp(3));
@@ -213,6 +214,19 @@ public final class PdfActivity extends Activity {
         }
     }
     private synchronized String asset(String path){
+        if(path.equals("assets/wpd-to-pdf-DV5hSLc4.js")||
+                path.equals("assets/wps-to-pdf-CFIfV60S.js")||
+                path.equals("assets/pub-to-pdf-DMRej7JY.js")||
+                path.equals("assets/vsd-to-pdf-B1ae4C1p.js")||
+                path.equals("workers/pdf-to-json.worker.js")||
+                path.equals("workers/json-to-pdf.worker.js")||
+                path.equals("assets/pdf-to-bmp-C6KmObU_.js")||
+                path.equals("assets/xml-to-pdf-Kk7uGVoc.js")||
+                path.equals("assets/pages-to-pdf-ncufgUeT.js")||
+                path.equals("assets/libreoffice-loader-D0q3elZZ.js")||
+                path.equals("assets/markdown-to-pdf-C8Omxbrh.js")||
+                path.equals("assets/form-creator-E4htRNRe.js")||
+                path.equals("pdfjs-annotation-viewer/web/pdfjs-annotation-extension/pdfjs-annotation-extension.js"))return "prism-pdf/"+path;
         if(path.equals("libreoffice-wasm/soffice.wasm.gz")||path.equals("libreoffice-wasm/soffice.data.gz"))
             return PREFIX+path.substring(0,path.length()-3)+".ripple-gzip";
         if(path.equals("wasm/ocr/lang-data/eng.traineddata.gz")) return "ocr-quality/eng.traineddata";
@@ -280,10 +294,15 @@ public final class PdfActivity extends Activity {
                 String type=mime(candidate);
                 if(head){input.close();input=new ByteArrayInputStream(new byte[0]);}
                 else if(physical.endsWith(".ripple-gzip"))input=new GZIPInputStream(input,65536);
+                else if(type.equals("text/javascript") && candidate.contains("pdf.worker")){
+                    // A PDF.js worker has a separate JS global, independent of the host page.
+                    input=new SequenceInputStream(new ByteArrayInputStream(COMPAT.getBytes(StandardCharsets.UTF_8)),input);
+                }
                 else if(type.equals("text/html")){
                     String html=read(input);
-                    String script="<style>nav[data-simple-nav=true]{display:none!important}</style><script>"+BRIDGE.replace("__TOKEN__",nonce)+"</script>";
-                    html=html.replace("<title>Ripple</title>","<title>PDF Editing</title>");
+                    String script="<style>nav[data-simple-nav=true],nav[aria-label='PDF workspace'],#footer-brand,#app-version{display:none!important}</style><script>"+COMPAT+BRIDGE.replace("__TOKEN__",nonce)+"</script>";
+                    html=html.replace("<title>Ripple</title>","<title>PDF Editing</title>")
+                            .replace("Ripple includes its processing engines", "Prism includes its processing engines");
                     int offset=html.toLowerCase(Locale.ROOT).indexOf("<head");
                     if(offset>=0)offset=html.indexOf('>',offset)+1;
                     if(offset<=0)offset=0;
@@ -298,11 +317,52 @@ public final class PdfActivity extends Activity {
     // Install before the PDF tools. Capture attached and detached download
     // anchors, including FileSaver's synthetic dispatchEvent click. Capture the
     // Blob itself before the producer can revoke its object URL.
+    // Newer PDF.js bundles use APIs missing from some Android System WebView releases.
+    private static final String COMPAT="""
+        if(!Uint8Array.prototype.toHex) Object.defineProperty(Uint8Array.prototype,'toHex',{value:function(){
+          var s=''; for(var i=0;i<this.length;i++)s+=('0'+this[i].toString(16)).slice(-2); return s;
+        },configurable:true,writable:true});
+        if(!Promise.withResolvers) Promise.withResolvers=function(){
+         var resolve,reject,promise=new this(function(a,b){resolve=a;reject=b;});
+         return {resolve:resolve,reject:reject,promise:promise};
+        };
+        if(!Promise.try) Promise.try=function(fn){
+         var args=Array.prototype.slice.call(arguments,1);
+         return new this(function(resolve){resolve(fn.apply(undefined,args));});
+        };
+        if(!Uint8Array.fromBase64) Uint8Array.fromBase64=function(s){
+         var raw=atob(s),u=new Uint8Array(raw.length);
+         for(var i=0;i<u.length;i++)u[i]=raw.charCodeAt(i);
+         return u;
+        };
+        if(!Uint8Array.prototype.toBase64) Object.defineProperty(Uint8Array.prototype,'toBase64',{value:function(){
+         var raw='';
+         for(var i=0;i<this.length;i+=8192)raw+=String.fromCharCode.apply(null,this.subarray(i,i+8192));
+         return btoa(raw);
+        },configurable:true,writable:true});
+        """;
     private static final String BRIDGE="""
         (() => {
           'use strict';
           if (location.origin !== 'https://prism.invalid') return;
           const native=window.PrismFiles, key='__TOKEN__', blobs=new Map();
+          if(location.pathname==='/markdown-to-pdf.html')
+            window.print=()=>native.requestPrint(key);
+          const notice={
+            '/timestamp-pdf.html':'Timestamping needs an online timestamp authority. This offline workspace cannot contact one.',
+            '/pages-to-pdf.html':'Some Pages files contain a built-in PDF preview. If used, check its page count against the original.',
+            '/vsd-to-pdf.html':'Check complex Visio drawings for layout differences. Legacy VSD files use a separate conversion engine.',
+            '/pub-to-pdf.html':'Legacy Publisher import is designed for text frames. Fonts, graphics and page layouts may differ.',
+            '/pdf-to-pdfa.html':'Verify the result with a PDF/A validator before archiving.'
+          }[location.pathname] || (/^[/](wps|wpd)-to-pdf[.]html$/.test(location.pathname)
+              ? 'This converter preserves text and basic page breaks. Complex layout and embedded objects may be omitted.' : '');
+          if(notice)document.addEventListener('DOMContentLoaded',()=>{
+            const note=document.createElement('p');
+            note.setAttribute('role','note');
+            note.style.cssText='background:#332b1d;color:#ffe1a3;padding:12px 16px;font:15px/1.45 sans-serif';
+            note.textContent=notice;
+            document.body.prepend(note);
+          },{once:true});
           let tail=Promise.resolve(), queued=0;
           const make=URL.createObjectURL.bind(URL), revoke=URL.revokeObjectURL.bind(URL);
           URL.createObjectURL=function(blob){ const u=make(blob);if(blob instanceof Blob)blobs.set(u,blob);return u; };
@@ -418,6 +478,16 @@ public final class PdfActivity extends Activity {
                 runOnUiThread(()->{if(closed)discard(ready);else{outputs.add(ready);confirm();}});
                 return true;
             }catch(IOException ex){reset();return false;}
+        }
+        @JavascriptInterface public void requestPrint(String key){
+            if(!valid(key))return;
+            runOnUiThread(()->{
+                if(closed||isFinishing()||web==null||!((ROOT+"markdown-to-pdf.html").equals(web.getUrl())))return;
+                try{
+                    PrintManager manager=getSystemService(PrintManager.class);
+                    manager.print("Prism Markdown",web.createPrintDocumentAdapter("Prism Markdown"),null);
+                }catch(RuntimeException e){tell("Android printing is unavailable on this device.");}
+            });
         }
         @JavascriptInterface public boolean copyText(String key,String text){
             if(!valid(key)||text==null||text.isEmpty()||text.length()>200000)return false;

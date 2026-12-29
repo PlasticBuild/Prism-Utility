@@ -2,17 +2,27 @@
 
 An Android toolbox with offline conversion tools for phones and foldables. Prism combines a video and audio editor with the PDF workspace and local utilities from [Ripple AI](https://github.com/PlasticBuild/Ripple-AI).
 
-**0.2.1 • ARM64 test build • Android 12L or newer**
+**0.2.2 • ARM64 test build • Android 12L or newer**
 
 ### What you can do
 
 - **Video** — convert, trim, remove intervals, split into parts, join clips, adjust speed, reverse video or audio, compress to a target size, and add intro or outro clips.
 - **Audio** — extract audio from video, convert, cut, and join. Edit tags, adjust volume, change sampling and channel settings, or select another track.
 - **Editing** — use the visual crop and trim controls, rotate or flip, attach audio and text subtitles, save presets, and render a short preview.
-- **PDF Editing** — open 125 individual PDF editing, conversion, and workflow tools directly from Home. The APK includes its offline assets, fonts, and English and Turkish OCR data.
-- **Pine Tools** — open 112 individual utilities for text, numbers, colors, dates, files and images directly from Home. This is the Ripple collection, independent of the PineTools website.
+- **PDF Editing** — open 125 individual PDF editing, conversion, and workflow tools directly from the PDF page. The APK includes its offline assets, fonts, and English and Turkish OCR data.
+- **Pine Tools** — open 112 individual utilities for text, numbers, colors, dates, files and images directly from the Pine page. This is the Ripple collection, independent of the PineTools website.
 
-All 248 tool destinations are on one scrolling Home page, with a single search field. Each tile opens its editor directly. For media, choose one or more files, then tap **Preview** or **Export**. For joins, hold a filename and drag to reorder. Tap **Advanced controls** for track selection, video filters and tags. Files go to **Downloads/Prism** by default. The Files tab can open, share, rename or remove exports.
+Switch between **Video**, **Audio**, **PDF**, **Pine** and **Files** using the bottom bar. Each tool page remembers your position. Search across all 248 tools from any tool page. Each tile opens its editor directly. For media, choose one or more files, then tap **Preview** or **Export**. For joins, hold a filename and drag to reorder. Tap **Advanced controls** for track selection, video filters and tags. Files go to **Downloads/Prism** by default. The Files tab can open, share, rename or remove exports.
+
+### PDF editing in 0.2.2
+
+The Android host supplies missing JavaScript APIs for PDF.js and connects Markdown export to Android printing. The build keeps the original document pack intact and applies version-checked fixes through `pdf_overlays.py` and the individual import modules. These address pages added to an imported form, stamp annotations, XML data, embedded Pages previews, Markdown printing, bitmap encoding and JSON round trips. For CPDF documents with raw non-UTF-8 data, the JSON file uses a Prism byte-string marker. Import it in Prism to restore the binary data. The original input document remains unchanged.
+
+- WordPerfect and Works import text and basic page breaks. Complex formatting and embedded objects may be omitted. The text importer accepts files up to 16 MiB.
+- Legacy Publisher files with supported text frames can be converted locally. Fonts and line wrapping can differ. Other Publisher layouts and older binary Visio files use the office engine, with a one-minute conversion timeout.
+- The VSDX importer renders vector shapes and text. Check complex geometry, effects and fonts against the original drawing.
+- Check for blank pages after EPUB or FB2 conversion. A Pages file may use its embedded PDF preview. Check the full page count.
+- Timestamp PDF requires an online authority and is unavailable in the offline workspace. Validate PDF/A conformance separately before archival use.
 
 ### How it works
 
@@ -38,10 +48,18 @@ rustup target add --toolchain 1.90.0 aarch64-linux-android
 RUSTUP_TOOLCHAIN=1.90.0 bash assemble.sh
 ```
 
-The signed APK is written to `out/arm64-v8a/Prism-Utility-0.2.1.apk`. The script creates a local test identity in the ignored `.cache` folder. Keep that identity for your own upgrades. To use your own keystore, set `KEYSTORE` and `PASSFILE` to absolute paths before building. Never commit those files.
+The signed APK is written to `out/arm64-v8a/Prism-Utility-0.2.2.apk`. The script creates a local test identity in the ignored `.cache` folder. Keep that identity for your own upgrades. To use your own keystore, set `KEYSTORE` and `PASSFILE` to absolute paths before building. Never commit those files.
 
 ### Tests
 
 With desktop FFmpeg and ffprobe installed, run `bash test.sh` after building. The tests inspect APK content and native binaries, exercise desktop FFmpeg exports, run Pine text and file operations, and validate image operation settings. See [planner tests](native/README.md) for separate JNI checks. Desktop tests do not establish device codec compatibility.
+
+To test the new tabs, install your own build on a compatible Android phone or emulator. Use the same local signing identity to build this separate test APK. The test counts clickable tiles on each page, checks search and Back, and confirms the PDF list restores its position.
+
+```sh
+bash tests/pages/build.sh
+adb install -r -t out/page-tests/PagesTest.apk
+adb shell am instrument -w com.plasticbuild.prism.pages/.PagesTest
+```
 
 See [component credits](NOTICE.md) and the [GPLv3 license text](LICENSE).

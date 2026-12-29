@@ -10,3 +10,5 @@ lib/
 *.keystore
 local.properties
 .idea/
+
+__pycache__/

@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.plasticbuild.prism.pages" android:versionCode="1" android:versionName="1">
+    <uses-sdk android:minSdkVersion="32" android:targetSdkVersion="36"/>
+    <instrumentation android:name=".PagesTest" android:targetPackage="com.plasticbuild.prism" android:label="Prism sections"/>
+    <application android:hasCode="true" android:label="Prism sections test"/>
+</manifest>

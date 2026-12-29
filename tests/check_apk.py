@@ -16,6 +16,15 @@ with zipfile.ZipFile(sys.argv[1]) as apk, zipfile.ZipFile(sys.argv[2]) as ripple
         data = apk.read("assets/" + item["path"])
         assert len(data) == item["bytes"]
         assert hashlib.sha256(data).hexdigest() == item["sha256"], item["path"]
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from pdf_overlays import PATCHES, overlay
+    host = (Path(__file__).resolve().parents[1] / "java" / "PdfActivity.java").read_text()
+    assert set(n[17:] for n in entries if n.startswith("assets/prism-pdf/")) == set(PATCHES)
+    for path in PATCHES:
+        assert f'path.equals("{path}")' in host, path
+        original = apk.read('assets/offline-pdf/' + path)
+        patched = apk.read('assets/prism-pdf/' + path)
+        assert patched != original and patched == overlay(path, original)
     # The native dashboard must cover every standalone PDF destination.
     source = Path(__file__).resolve().parents[1] / "java" / "PdfCatalog.java"
     paths = re.findall(r'"([a-z0-9-]+[.]html)"', source.read_text())

@@ -44,6 +44,15 @@ final class Glyph extends View {
         case 24:box(5,2,19,22);line(8,8,16,8);line(8,12,16,12);line(8,16,14,16);break;
         case 25:box(2,3,22,21);circle(16,8,2);line(3,18,9,11,13,16,16,13,21,19);break;
         case 26:line(4,5,20,5);line(12,5,12,19);line(8,19,16,19);break;
+        case 27:circle(10,10,7);line(15,15,21,21);break;
+        case 28:line(4,15,16,3,21,8,9,20,3,21,4,15);line(13,6,18,11);line(14,21,22,21);break;
+        case 29:case 30:
+            if(id==30){c.translate(24,0);c.scale(-1,1);}
+            line(10,7,10,3,21,3,21,21,10,21,10,17);line(2,12,15,12);line(11,8,15,12,11,16);break;
+        case 31:circle(8,14,5);circle(16,14,5);circle(12,8,5);break;
+        case 32:box(4,10,20,22);c.drawArc(7,2,17,12,180,180,false,pen);line(7,7,7,10);line(17,7,17,10);line(12,15,12,17);break;
+        case 33:line(7,7,2,12,7,17);line(17,7,22,12,17,17);line(14,4,10,20);break;
+        case 34:line(10,3,6,21);line(18,3,14,21);line(4,9,21,9);line(3,15,20,15);break;
         case 22:circle(12,12,10);line(7,12,11,16,17,8);break;
         }c.restoreToCount(saved);
     }
