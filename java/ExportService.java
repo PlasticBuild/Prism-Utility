@@ -166,7 +166,11 @@ public final class ExportService extends Service {
                     inputs.add(main.input);
                     if(join)for(int j=1;j<uris.size();j++)inputs.add(load(files,uris.get(j),dir).input);
                     if(tool.equals("intro")&&p.containsKey("outro"))inputs.add(load(files,p.get("outro"),dir).input);
-                    for(String k:new String[]{"externalAudio","externalSub"})if(p.containsKey(k))p.put(k,load(files,p.get(k),dir).input.path);
+                    for(String k:new String[]{"externalAudio","externalSub"})if(p.containsKey(k)){
+                        Commands.Input extra=load(files,p.get(k),dir).input;
+                        p.put(k,extra.path);
+                        if(k.equals("externalAudio"))p.put("musicDuration",Double.toString(extra.duration));
+                    }
                     if(project!=null)project.validate(inputs);
                     if(tool.equals("vedit"))MediaEditor.prepare(p,dir,project==null?main.input:project.canvas(inputs));
                     String ext=preview?(aud?"m4a":"mp4"):p.get("format");

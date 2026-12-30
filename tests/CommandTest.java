@@ -36,10 +36,19 @@ public final class CommandTest {
             args.addAll(Arrays.asList(Commands.build(tool,files,p,out)));
             run(args);
             if(Files.size(Path.of(out))==0) throw new Exception("Empty output");
-            Process check=new ProcessBuilder("ffprobe","-v","error","-show_entries","format=duration","-of","csv=p=0",out).start();
-            String duration=new String(check.getInputStream().readAllBytes()).trim();
-            if(check.waitFor()!=0) throw new Exception("Probe failed");
+            String duration;
+            if("aac".equals(fmt)){
+                // Raw ADTS has no duration header. Measure decoded samples instead of the bitrate estimate.
+                run(List.of("ffmpeg","-v","error","-xerror","-y","-i",out,"-ac","1","-ar","48000","-f","s16le","decoded.pcm"));
+                duration=Double.toString(Files.size(Path.of("decoded.pcm"))/96000.0);
+            }else{
+                Process check=new ProcessBuilder("ffprobe","-v","error","-show_entries","format=duration","-of","csv=p=0",out).start();
+                duration=new String(check.getInputStream().readAllBytes()).trim();
+                if(check.waitFor()!=0) throw new Exception("Probe failed");
+            }
             if(expected>0 && Math.abs(Double.parseDouble(duration)-expected)>0.28) throw new Exception("Expected "+expected+" seconds, found "+duration);
+            if("webm".equals(fmt)&&!p.containsKey("vcodec"))
+                run(List.of("ffmpeg","-v","error","-xerror","-i",out,"-map","0:V:0","-f","null","-"));
             if("av1".equals(p.get("vcodec"))||"av1".equals(files.get(0).vcodec)||"hevc".equals(p.get("vcodec"))){
                 Process inspect=new ProcessBuilder("ffprobe","-v","error","-select_streams","v:0","-show_entries",
                         "stream=codec_name,pix_fmt","-of","csv=p=0",out).start();
@@ -73,7 +82,7 @@ public final class CommandTest {
         test(one,"aedit","mp3",.8,"ranges=0-0.4,0.6-1","volume=85","limiter=true","highpass=70","denoise=true","compressor=true",music);
         test(one,"vedit","mp4",1,"ranges=0.25-0.75,1.25-1.75","volume=40",music,"musicVolume=75","musicSeek=0.2",
                 "musicDelay=0.1","overlayPng=title.png","captionPosition=top","captionStart=0.1","captionEnd=0.8","vFadeOut=0.3","aFadeIn=0.3");
-        test(one,"vedit","mp4",4,"speed=0.5","musicLoop=true","replaceMusic=true",music,"overlayPng=title.png","captionPosition=middle");
+        test(one,"vedit","mp4",4,"speed=0.5","musicLoop=true","musicDuration=2","replaceMusic=true",music,"overlayPng=title.png","captionPosition=middle");
         test(List.of(other),"vedit","mp4",2,music,"musicDelay=0.1");
         test(List.of(other),"vedit","mp4",2,"overlayPng=title.png");
         test(one,"aedit","flac",1.5,"ranges=.25-1.75","replaceMusic=true",music);
