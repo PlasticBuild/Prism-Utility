@@ -40,7 +40,7 @@ public final class CommandTest {
             String duration=new String(check.getInputStream().readAllBytes()).trim();
             if(check.waitFor()!=0) throw new Exception("Probe failed");
             if(expected>0 && Math.abs(Double.parseDouble(duration)-expected)>0.28) throw new Exception("Expected "+expected+" seconds, found "+duration);
-            if("av1".equals(p.get("vcodec"))||"av1".equals(files.get(0).vcodec)){
+            if("av1".equals(p.get("vcodec"))||"av1".equals(files.get(0).vcodec)||"hevc".equals(p.get("vcodec"))){
                 Process inspect=new ProcessBuilder("ffprobe","-v","error","-select_streams","v:0","-show_entries",
                         "stream=codec_name,pix_fmt","-of","csv=p=0",out).start();
                 String actual=new String(inspect.getInputStream().readAllBytes()).trim();
@@ -103,6 +103,9 @@ public final class CommandTest {
         test(one,"convert","mp4",2,"externalAudio="+main.path,"addAudio=true","externalSub=my sub.srt");
         test(List.of(other),"convert","mp4",2,"externalAudio="+main.path);
         test(one,"convert","mp4",2,"vcodec=hevc","tenbit=true");
+        Input odd=source("odd.mp4",false,321,241);
+        run(List.of("ffmpeg","-v","error","-y","-f","lavfi","-i","testsrc=s=321x241:r=24:d=2","-c:v","libx264","-pix_fmt","yuv444p",odd.path));
+        test(List.of(odd),"convert","mp4",2,"vcodec=hevc");
         test(one,"convert","mp4",2,"vcodec=av1","tenbit=true");
         Input av1=source("input-av1.mp4",true,320,240);
         av1.vcodec="av1";

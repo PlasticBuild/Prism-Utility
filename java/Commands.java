@@ -499,6 +499,10 @@ public final class Commands {
                 in(src.transfer,"arib-std-b67","hlg","smpte2084","pq")) {
             vf.add(toSDR(src));
         }
+        if (video && vc.equals("libkvazaar"))
+            vf.add("pad=ceil(iw/8)*8:ceil(ih/8)*8:0:0");
+        else if (video && in(vc,"hevc","h265") && ((src.width|src.height)%2!=0 || !str("crop").isEmpty()))
+            vf.add("pad=ceil(iw/2)*2:ceil(ih/2)*2:0:0");
         if (ac.equals("auto")) ac=fast && af.isEmpty()?"copy":autoA(format);
         if (video && vc.equals("copy") && (complex || !overlay.isEmpty() || !vf.isEmpty() || ((yes("tenbit") || yes("hdr")) && !src.hdr) || number("vbitrate",0,0,2000000)>0))
             throw bad("Choose a video encoder instead of Copy for these edits");
