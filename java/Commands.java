@@ -404,6 +404,34 @@ public final class Commands {
         }
         add("-threads:v",""+number("threads",4,1,64));
     }
+    static String audioChoices(String format,String codec,String key) {
+        String enc=audioEncoder(codec.equals("auto")?autoA(format):codec);
+        if (in(enc,"libopencore_amrnb","libvo_amrwbenc","libilbc","libspeex")) return "auto";
+        if (key.equals("channels")) {
+            if (in(enc,"libmp3lame","mp2","wmav1","wmav2","adpcm_ms","adpcm_ima_wav")) return "auto 1 2";
+            if (in(enc,"ac3","eac3","dca")) return "auto 1 2 4 6";
+            return "auto 1 2 4 6 8";
+        }
+        if (key.equals("samplerate")) {
+            String standard="auto 8000 11025 12000 16000 22050 24000 32000 44100 48000";
+            switch(enc) {
+                case "aac":return "auto 7350"+standard.substring(4)+" 64000 88200 96000";
+                case "libmp3lame":case "dca":return standard;
+                case "libopus":return "auto 8000 12000 16000 24000 48000";
+                case "ac3":case "eac3":return "auto 32000 44100 48000";
+                case "mp2":return "auto 16000 22050 24000 32000 44100 48000";
+                default:return standard+" 88200 96000 192000 custom";
+            }
+        }
+        switch(enc) {
+            case "libmp3lame":return "auto s16p s32p fltp";
+            case "alac":return "auto s16p s32p";
+            case "wavpack":return "auto u8p s16p s32p fltp";
+            case "flac":return "auto s16 s32";
+            case "libopus":return "auto s16 flt";
+            default:return "auto";
+        }
+    }
     private void configureA(String a) {
         String enc=audioEncoder(a);
         add("-c:a",enc);
@@ -422,6 +450,12 @@ public final class Commands {
             add("-b:a",number("abitrate",base,1,6144)+"k");
         }
         if (enc.equals("dca")) add("-strict","-2");
+        if (!preview) for (String key:new String[]{"samplerate","channels","samplefmt"}) {
+            String value=str(key), choices=audioChoices("",a,key);
+            if (in(value,"","auto","original","0") || (choices+" ").contains(" "+value+" ")) continue;
+            if (choices.endsWith(" custom") && value.matches("[0-9]{1,6}") && Integer.parseInt(value)<=384000) continue;
+            throw bad("Unsupported "+key+" for "+a+". Choose Auto or a listed value.");
+        }
         int sr=number("samplerate",0,0,384000);
         if (sr>0) add("-ar",""+sr);
         int channels=number("channels",0,0,8);
@@ -518,6 +552,8 @@ public final class Commands {
                 in(src.transfer,"arib-std-b67","hlg","smpte2084","pq")) {
             vf.add(toSDR(src));
         }
+        if (video && in(vc,"hevc","h265") && in(format,"avi","asf"))
+            throw bad("Choose MP4 or MKV for HEVC, or H.264 for AVI and ASF");
         if (video && in(vc,"hevc","h265") && ((src.width|src.height)%2!=0 || !str("crop").isEmpty()))
             vf.add("pad=ceil(iw/2)*2:ceil(ih/2)*2:0:0");
         if (ac.equals("auto")) ac=fast && af.isEmpty()?"copy":autoA(format);

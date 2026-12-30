@@ -286,6 +286,9 @@ public class Main extends Activity {
     String val(String k,String def){return opts.getOrDefault(k,def);}
     void set(String k,String s){
         if(!s.isEmpty()&&!s.equals("auto"))opts.put(k,s);else opts.remove(k);
+        if(k.matches("format|acodec")){
+            opts.remove("samplefmt");opts.remove("samplerate");opts.remove("channels");
+        }
         if(k.equals("format")){
             opts.remove("acodec");
             if(!("av1".equals(opts.get("vcodec"))&&s.matches("mp4|mkv|webm"))){
@@ -547,9 +550,11 @@ public class Main extends Activity {
         }
         select("Bitrate (kb/s)","abitrate","auto 32 48 56 64 80 96 112 128 160 192 224 256 320 384 512 custom");
         if(f.matches("mp3|ogg")||val("acodec","").matches("vorbis|mp3"))select("VBR quality","vbr","auto 0 1 2 3 4 5 6 7 8 9");
-        select("Sample rate (Hz)","samplerate","auto 8000 11025 16000 22050 24000 32000 44100 48000 88200 96000 192000 custom");
-        select("Channels","channels","auto 1 2 4 6 8");
-        select("Sample format","samplefmt","auto s16 s16p s32 s32p flt fltp dblp");
+        String codec=val("acodec","auto");
+        for(String key:new String[]{"samplerate","channels","samplefmt"}){
+            String values=Commands.audioChoices(f,codec,key);
+            if(!values.equals("auto"))select(key.equals("samplerate")?"Sample rate (Hz)":key.equals("channels")?"Channels":"Sample format",key,values);
+        }
         select("Volume (%)","volume","auto 0 25 50 75 100 125 150 175 200 300 400 custom");
     }
     String videoChoices(){
@@ -558,9 +563,9 @@ public class Main extends Activity {
         switch(val("format","mp4")){
             case "webm":return options+"vp9 av1 vp8";case "gif":return "auto";case "ogv":return options+"libtheora";
             case "3gp":return options+avc+"mpeg4";case "f4v":return options+avc;case "flv":return options+"flv1 "+avc;
-            case "avi":return options+avc+"mpeg4 mpeg2video mpeg1video vp9 vp8 libxvid hevc";
+            case "avi":return options+avc+"mpeg4 mpeg2video mpeg1video vp9 vp8 libxvid";
             case "wmv":return options+"wmv2 wmv1 "+avc;
-            case "asf":return options+avc+"mpeg4 hevc";
+            case "asf":return options+avc+"mpeg4";
             case "mpeg":case "mpg":return options+"mpeg2video mpeg1video pal_vcd pal_svcd pal_dvd ntsc_vcd ntsc_svcd ntsc_dvd film_vcd film_svcd film_dvd";
             case "vob":return options+"mpeg2video mpeg1video";
             case "m2ts":case "mts":case "ts":return options+avc+"hevc mpeg2video mpeg4";
