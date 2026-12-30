@@ -294,7 +294,7 @@ public class Main extends Activity {
         }
         if(k.equals("vcodec")&&!s.equals("av1")){
             if("AV1".equals(opts.get("profile")))opts.remove("profile");
-            if(!s.matches("auto|hevc|vp9|prores")){opts.remove("tenbit");opts.remove("hdr");}
+            if(!s.matches("auto|hevc|h265|vp9|prores")){opts.remove("tenbit");opts.remove("hdr");}
         }
         if(k.matches("crf|vbitrate|target")&&!s.isEmpty())for(String other:new String[]{"crf","vbitrate","target"})if(!other.equals(k))opts.remove(other);
         if(k.equals("vbr"))opts.remove("abitrate");if(k.equals("abitrate"))opts.remove("vbr");
@@ -310,7 +310,7 @@ public class Main extends Activity {
     String pretty(String id){
         switch(id){case "auto":return "Auto";case "copy":return "Copy original";case "none":return "No audio";
         case "h264":return "H.264 / AVC";case "hevc":return "H.265 / HEVC";case "h264baseline":return "H.264 Baseline";case "h264main":return "H.264 Main";case "h264high":return "H.264 High";case "h264high_l4":return "H.264 High L4.2";
-        case "libkvazaar":return "HEVC · Kvazaar";case "libtheora":return "Theora";case "libxvid":return "Xvid";case "custom":return "Custom…";case "prores":return "ProRes HQ";default:return id.toUpperCase(Locale.US).replace('_',' ');}
+        case "libkvazaar":case "h265":return "HEVC · Software (x265)";case "libtheora":return "Theora";case "libxvid":return "Xvid";case "custom":return "Custom…";case "prores":return "ProRes HQ";default:return id.toUpperCase(Locale.US).replace('_',' ');}
     }
     void select(String label,String key,String options){
         String[] items=options.split(" ");String[] names=new String[items.length];
@@ -565,8 +565,8 @@ public class Main extends Activity {
             case "vob":return options+"mpeg2video mpeg1video";
             case "m2ts":case "mts":case "ts":return options+avc+"hevc mpeg2video mpeg4";
             case "mov":return options+avc+"hevc prores mpeg4 mpeg2video mpeg1video";
-            case "mkv":return options+avc+"hevc av1 vp9 vp8 mpeg4 mpeg2video mpeg1video libkvazaar prores";
-            default:return options+avc+"hevc av1 mpeg4 mpeg2video mpeg1video libkvazaar";
+            case "mkv":return options+avc+"hevc av1 vp9 vp8 mpeg4 mpeg2video mpeg1video h265 prores";
+            default:return options+avc+"hevc av1 mpeg4 mpeg2video mpeg1video h265";
         }
     }
     String formats(){
@@ -635,7 +635,7 @@ public class Main extends Activity {
             sec/=d(opts,"speed",1);
             int q=n(opts,"quality",tool.equals("compress")?1:2);
             int a=val("acodec","").equals("none")||!m.input.hasAudio?0:n(opts,"abitrate",192);
-            int[] plan=Planner.plan(w,h,(int)d(opts,"fps",m.input.fps),(long)(sec*1000),(long)(d(opts,"target",0)*1024),m.videoKbps,a,q<2?0:q==2?1:2,n(opts,"mode",0),false,false,val("vcodec","").equals("hevc")?1:val("vcodec","").equals("av1")?2:0);
+            int[] plan=Planner.plan(w,h,(int)d(opts,"fps",m.input.fps),(long)(sec*1000),(long)(d(opts,"target",0)*1024),m.videoKbps,a,q<2?0:q==2?1:2,n(opts,"mode",0),false,false,val("vcodec","").matches("hevc|h265|libkvazaar")?1:val("vcodec","").equals("av1")?2:0);
             double mb=opts.containsKey("vbitrate")?(a+n(opts,"vbitrate",0))*sec/8388.608:plan[4]/1024.0;
             if(plan[5]==1)hint("The target is too small for this audio bitrate and duration.");
             else hint(String.format(Locale.US,"Estimated size  ≈  %.1f MiB%s",mb,sources.size()>1&&!joins(tool)?" for the first file":""));

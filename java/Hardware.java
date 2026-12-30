@@ -97,6 +97,17 @@ public final class Hardware {
         return null;
     }
 
+    private static boolean hasStaticHdr(MediaFormat input) {
+        if (!input.containsKey(KEY_HDR_STATIC_INFO)) return false;
+        // Samsung's AVC decoder emits a zero-filled CTA-861.3 block even for SDR.
+        if (!MIMETYPE_VIDEO_RAW.equals(input.getString(KEY_MIME, "")) ||
+                input.getInteger(KEY_COLOR_TRANSFER, 0) != COLOR_TRANSFER_SDR_VIDEO) return true;
+        ByteBuffer info = input.getByteBuffer(KEY_HDR_STATIC_INFO);
+        if (info == null || info.remaining() != 25) return true;
+        for (int i = info.position(); i < info.limit(); i++) if (info.get(i) != 0) return true;
+        return false;
+    }
+
     private static void requireSdr(MediaFormat input) throws IOException {
         int transfer = input.getInteger(KEY_COLOR_TRANSFER, 0);
         int profile = input.getInteger(KEY_PROFILE, 0);
@@ -108,7 +119,7 @@ public final class Hardware {
                 && !MIMETYPE_VIDEO_DOLBY_VISION.equals(type), "Use software processing for high-bit-depth video");
         require(transfer != COLOR_TRANSFER_HLG && transfer != COLOR_TRANSFER_ST2084 &&
                 input.getInteger(KEY_COLOR_STANDARD, 0) != COLOR_STANDARD_BT2020 &&
-                !input.containsKey(KEY_HDR_STATIC_INFO) && !input.containsKey(KEY_HDR10_PLUS_INFO),
+                !hasStaticHdr(input) && !input.containsKey(KEY_HDR10_PLUS_INFO),
                 "Use software processing for HDR or wide color");
     }
 

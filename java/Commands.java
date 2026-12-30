@@ -348,6 +348,9 @@ public final class Commands {
         if (depth && src.hdr && in(src.transfer,"arib-std-b67","hlg","smpte2084","pq")) {
             String transfer=in(src.transfer,"arib-std-b67","hlg")?"arib-std-b67":"smpte2084";
             add("-color_primaries","bt2020","-color_trc",transfer,"-colorspace","bt2020nc");
+        } else if ("libvpx-vp9".equals(enc) && (src.space==null || in(src.space,"","unknown","gbr","rgb"))) {
+            // The Android build can otherwise signal RGB in a subsampled VP9 profile.
+            add("-colorspace","unknown");
         }
         if (kbps>0) add("-b:v",kbps+"k");
         switch(enc) {
@@ -431,6 +434,20 @@ public final class Commands {
         if (length>0) add("-t",num(length));
         add("-protocol_whitelist","file,pipe,crypto,data,concat,subfile,saf","-i",path);
     }
+    private void loopAudio(String path,double duration) {
+        double skip=decimal("musicSeek",0,0,86400);
+        double length=decimal("musicDuration",0,0,Double.MAX_VALUE)-skip;
+        if (!(duration>0 && length>0)) throw bad("Looping requires a known duration and a start before the end of the track");
+        if (length>=duration) { open(path,skip,duration); return; }
+        // A finite playlist avoids FFmpegKit hanging at the end of a looping input.
+        String file=new java.io.File(path).getAbsolutePath().replace(java.io.File.separatorChar,'/');
+        if (file.matches("(?s).*\\p{Cntrl}.*")) throw bad("Invalid track path");
+        String entry="file 'file:"+file.replace("'","'\\''")+"'\n"+(skip>0?"inpoint "+num(skip)+"\n":"");
+        int repeats=(int)Math.ceil(duration/length);
+        if (repeats>16384 || (long)entry.length()*repeats>1048576) throw bad("Choose a longer track or a shorter edit");
+        String list=Base64.getEncoder().encodeToString(entry.repeat(repeats).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        add("-f","concat","-safe","0","-protocol_whitelist","file,data","-t",num(duration),"-i","data:application/octet-stream;base64,"+list);
+    }
     private String map(boolean complex, boolean video, String source, List<String> filters) {
         String type=video?"video":"audio";
         if (filters.isEmpty()) return complex?"["+type+"]":source;
@@ -454,6 +471,8 @@ public final class Commands {
         preview=yes("preview");
         format=preview?(video?"mp4":"m4a"):str("format",video?"mp4":"mp3").toLowerCase(Locale.US);
         String vc=preview?"h264":str("vcodec","auto");
+        // Old software presets must avoid the bundled Kvazaar's native abort on repeated exports.
+        if ("libkvazaar".equals(vc)) vc="h265";
         String ac=preview?"aac":str("acodec","auto");
         boolean muted=yes("mute") || str("acodec").equals("none") || format.equals("gif");
         String external=!mix && (video || editor) && !muted?str("externalAudio"):"";
@@ -499,6 +518,8 @@ public final class Commands {
                 in(src.transfer,"arib-std-b67","hlg","smpte2084","pq")) {
             vf.add(toSDR(src));
         }
+        if (video && in(vc,"hevc","h265") && ((src.width|src.height)%2!=0 || !str("crop").isEmpty()))
+            vf.add("pad=ceil(iw/2)*2:ceil(ih/2)*2:0:0");
         if (ac.equals("auto")) ac=fast && af.isEmpty()?"copy":autoA(format);
         if (video && vc.equals("copy") && (complex || !overlay.isEmpty() || !vf.isEmpty() || ((yes("tenbit") || yes("hdr")) && !src.hdr) || number("vbitrate",0,0,2000000)>0))
             throw bad("Choose a video encoder instead of Copy for these edits");
@@ -547,11 +568,8 @@ public final class Commands {
         if (splitAudio) { audioInput=next++; open(src.path,secondStart,length); }
         int extraIndex=next;
         if (!external.isEmpty()) {
-            if (editor && yes("musicLoop")) {
-                if (!(edited>0)) throw bad("Looping requires a known duration");
-                add("-stream_loop","-1");
-            }
-            open(external,editor?decimal("musicSeek",0,0,86400):secondStart,editor?edited:reverse?length:0);
+            if (editor && yes("musicLoop")) loopAudio(external,edited);
+            else open(external,editor?decimal("musicSeek",0,0,86400):secondStart,editor?edited:reverse?length:0);
             next++;
         }
         if (!sub.isEmpty()) open(sub,start,length);
