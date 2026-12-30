@@ -32,6 +32,10 @@ public class Main extends Activity {
     boolean light,expanded,rail,twoPane;
     ScrollView sideScroll;
     LinearLayout side;
+    boolean inlineFilesHeader(){
+        Configuration c=getResources().getConfiguration();
+        return c.screenHeightDp<480 && contentWidth()>=Math.max(500,Math.round(460*c.fontScale));
+    }
     int contentWidth(){return Math.min(wide,1680)-(rail?96:0);}
     final TrackStudio studio=new TrackStudio(this);
     boolean editing(){return "aedit".equals(tool)||"vedit".equals(tool);}
@@ -107,7 +111,9 @@ public class Main extends Activity {
         if(getWindow().getInsetsController()!=null)getWindow().getInsetsController().setSystemBarsAppearance(light?bars:0,bars);
     }
     @Override public void onCreate(Bundle b){
-        super.onCreate(b);updates=new Updates(this);prefs=getSharedPreferences("settings",0);getWindow().setDecorFitsSystemWindows(false);
+        super.onCreate(b);
+        if(!running&&worker==null)ExportService.clear(new File(getCacheDir(),"exports"));
+        updates=new Updates(this);prefs=getSharedPreferences("settings",0);getWindow().setDecorFitsSystemWindows(false);
         if(b!=null){
             Bundle files=b.getBundle("files");if(files!=null)fileState.putAll(files);
             fromFiles=b.getBoolean("fromFiles");
@@ -208,7 +214,7 @@ public class Main extends Activity {
             head.addView(mode);gap(head,6);
         }
         if(page==3&&(!editing()||expanded||wide>=480))head.addView(ico(12,"Presets",this::presets),dp(42),dp(42));
-        if(page!=1||getResources().getConfiguration().screenHeightDp>=480)pageBox.addView(head,F,W);
+        if(page!=1||!inlineFilesHeader())pageBox.addView(head,F,W);
         if(page!=4&&running){TextView t=button("Export in progress   ·   Open queue",false,()->go(4));pageBox.addView(t,F,W);}
         if(page==0){scroll=null;dashboard=new Dashboard(this,h);flex(pageBox,dashboard);}
         else if(page==1){scroll=null;browser=new LibraryView.Browser(this);flex(pageBox,browser.view());}

@@ -511,6 +511,14 @@ public final class LibraryView {
         }
         void storageBar(LinearLayout root,LinearLayout actions){
             var nav=row(false);nav.setBackground(a.round(a.panel,19));nav.setPadding(dp(4),dp(4),dp(4),dp(4));
+            boolean compact=a.inlineFilesHeader();
+            if(compact){
+                TextView heading=a.text("Files",18,a.ink,true);
+                heading.setAccessibilityHeading(true);
+                heading.setGravity(Gravity.CENTER_VERTICAL);
+                heading.setPadding(dp(10),0,dp(10),0);
+                nav.addView(heading,WRAP,MATCH);
+            }
             for(int i=0;i<titles.length;i++){
                 final int n=i;
                 tabs[i]=button(titles[i],15);
@@ -518,6 +526,7 @@ public final class LibraryView {
                 tabs[i].setOnClickListener(v->switchTo(n));
                 nav.addView(tabs[i],weight());
             }
+            if(compact)nav.addView(a.ico(13,"Settings",()->a.go(2)),dp(44),dp(44));
             root.addView(nav,MATCH,dp(52));a.gap(root,8);
             locations=row(false);
             var pickOne=button("Choose file",14);pickOne.setOnClickListener(v->pick(false));
