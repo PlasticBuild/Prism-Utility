@@ -286,7 +286,12 @@ public class Main extends Activity {
     String val(String k,String def){return opts.getOrDefault(k,def);}
     void set(String k,String s){
         if(!s.isEmpty()&&!s.equals("auto"))opts.put(k,s);else opts.remove(k);
+        if(k.matches("samplerate|channels")&&opts.containsKey("abitrate")){
+            String rates=Commands.bitrates(val("format","mp4"),val("acodec","auto"),val("samplerate","auto"),val("channels","auto"));
+            if(!rates.endsWith(" custom")&&!(rates+" ").contains(" "+opts.get("abitrate")+" "))opts.remove("abitrate");
+        }
         if(k.matches("format|acodec")){
+            opts.remove("abitrate");opts.remove("vbr");
             opts.remove("samplefmt");opts.remove("samplerate");opts.remove("channels");
         }
         if(k.equals("format")){
@@ -295,6 +300,7 @@ public class Main extends Activity {
                 opts.remove("vcodec");opts.remove("tenbit");opts.remove("hdr");
             }
         }
+        if(k.equals("vcodec")&&val("format","").equals("avi")&&!Commands.aviAudioAllowed(s,val("acodec","auto")))set("acodec","auto");
         if(k.equals("vcodec")&&!s.equals("av1")){
             if("AV1".equals(opts.get("profile")))opts.remove("profile");
             if(!s.matches("auto|hevc|h265|vp9|prores")){opts.remove("tenbit");opts.remove("hdr");}
@@ -537,8 +543,12 @@ public class Main extends Activity {
         }else switch(f){
             case "webm":choices+="opus vorbis";break;case "ogv":choices+="vorbis";break;
             case "wmv":case "asf":choices+="wmav2 wmav1 wav16 wav32 aac mp3";break;
-            case "avi":choices+="aac mp3 ac3 mp2 flac adpcm_ima_wav adpcm_ms";break;
+            case "avi":
+                for(String audio:"aac mp3 ac3 mp2 flac adpcm_ima_wav adpcm_ms".split(" "))
+                    if(Commands.aviAudioAllowed(val("vcodec","auto"),audio))choices+=audio+" ";
+                break;
             case "mpeg":case "mpg":case "vob":choices+="mp2 mp3 ac3";break;
+            case "ts":case "m2ts":case "mts":choices+="aac mp3 ac3 eac3 mp2 dts";break;
             case "3gp":choices+="aac";break;case "flv":case "f4v":choices+="aac mp3";break;
             default:choices+=f.equals("mkv")?"aac mp3 ac3 eac3 mp2 opus vorbis flac alac dts":"aac mp3 ac3 eac3 mp2 alac dts";
         }
@@ -548,8 +558,9 @@ public class Main extends Activity {
             select("Volume (%)","volume","auto 0 25 50 75 100 125 150 175 200 300 400 custom");
             return;
         }
-        select("Bitrate (kb/s)","abitrate","auto 32 48 56 64 80 96 112 128 160 192 224 256 320 384 512 custom");
-        if(f.matches("mp3|ogg")||val("acodec","").matches("vorbis|mp3"))select("VBR quality","vbr","auto 0 1 2 3 4 5 6 7 8 9");
+        String rates=Commands.bitrates(f,val("acodec","auto"),val("samplerate","auto"),val("channels","auto"));
+        if(!rates.equals("auto"))select("Bitrate (kb/s)","abitrate",rates);
+        if(val("acodec","auto").matches("vorbis|mp3")||(val("acodec","auto").equals("auto")&&f.matches("mp3|ogg|ogv")))select("VBR quality","vbr","auto 0 1 2 3 4 5 6 7 8 9");
         String codec=val("acodec","auto");
         for(String key:new String[]{"samplerate","channels","samplefmt"}){
             String values=Commands.audioChoices(f,codec,key);

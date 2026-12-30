@@ -404,6 +404,24 @@ public final class Commands {
         }
         add("-threads:v",""+number("threads",4,1,64));
     }
+    static boolean aviAudioAllowed(String video,String audio) {
+        if ("aac".equals(audio)) return !"mpeg1video".equals(video);
+        return !"flac".equals(audio) || !in(video,"mpeg4","mpeg1video","vp9","vp8","libxvid","xvid");
+    }
+    static String bitrates(String format,String codec,String rate,String channels) {
+        String enc=audioEncoder(codec.equals("auto")?autoA(format):codec);
+        String common="auto 32 48 56 64 80 96 112 128 160";
+        switch(enc) {
+            case "libvorbis":
+                return in(rate,"","auto","44100","48000") && in(channels,"","auto","1","2")?common+" 192 224":"auto";
+            case "libopus":return common+" 192 224 256"+(in(channels,"2","4","6","8")?" 320 384 510":"");
+            case "mp2":return common+(in(rate,"16000","22050","24000")?"":" 192 224 256 320 384");
+            case "dca":return "auto 160 192 224 256 320 384 512 768 1024 1536";
+            case "libmp3lame":return common+(in(rate,"8000","11025","12000","16000","22050","24000")?"":" 192 224 256 320");
+            case "aac":case "ac3":case "eac3":case "wmav1":case "wmav2":return common+" 192 224 256 320 384 512 custom";
+            default:return "auto";
+        }
+    }
     static String audioChoices(String format,String codec,String key) {
         String enc=audioEncoder(codec.equals("auto")?autoA(format):codec);
         if (in(enc,"libopencore_amrnb","libvo_amrwbenc","libilbc","libspeex")) return "auto";
@@ -416,7 +434,7 @@ public final class Commands {
             String standard="auto 8000 11025 12000 16000 22050 24000 32000 44100 48000";
             switch(enc) {
                 case "aac":return "auto 7350"+standard.substring(4)+" 64000 88200 96000";
-                case "libmp3lame":case "dca":return standard;
+                case "libmp3lame":case "dca":case "wmav1":case "wmav2":return standard;
                 case "libopus":return "auto 8000 12000 16000 24000 48000";
                 case "ac3":case "eac3":return "auto 32000 44100 48000";
                 case "mp2":return "auto 16000 22050 24000 32000 44100 48000";
@@ -440,13 +458,17 @@ public final class Commands {
         if (enc.equals("libvo_amrwbenc")) { add("-ar","16000","-ac","1","-b:a","23850"); return; }
         if (enc.equals("libilbc")) { add("-ar","8000","-ac","1"); return; }
         if (enc.equals("libspeex")) { add("-ar","16000","-ac","1"); return; }
+        String rates=bitrates("",a,str("samplerate"),str("channels"));
+        if (!preview && !rates.equals("auto") && !rates.endsWith(" custom") && !in(str("abitrate"),"","auto","original") && !(rates+" ").contains(" "+str("abitrate")+" "))
+            throw bad("Choose Auto or a listed bitrate for "+a);
         int vbr=preview?-1:number("vbr",-1,-1,9);
+        if (enc.equals("libvorbis") && vbr<0 && (in(str("abitrate"),"","auto","original") || rates.equals("auto"))) vbr=4;
         if (vbr>=0 && in(enc,"libmp3lame","libvorbis","aac","libopus")) {
             if (enc.equals("libopus")) add("-vbr","on","-b:a",number("abitrate",192,6,510)+"k");
             else if (enc.equals("aac")) add("-q:a",num(2.0-0.18*vbr));
             else add("-q:a",""+(enc.equals("libvorbis")?9-vbr:vbr));
         } else if (!enc.startsWith("pcm_") && !enc.startsWith("adpcm_") && !in(enc,"flac","alac","wavpack")) {
-            int base=in(enc,"ac3","eac3")?384:enc.equals("dca")?768:in(enc,"wmav1","wmav2")?128:192;
+            int base=enc.equals("mp2")?128:in(enc,"ac3","eac3")?384:enc.equals("dca")?768:in(enc,"wmav1","wmav2")?128:192;
             add("-b:a",number("abitrate",base,1,6144)+"k");
         }
         if (enc.equals("dca")) add("-strict","-2");
@@ -459,7 +481,8 @@ public final class Commands {
         int sr=number("samplerate",0,0,384000);
         if (sr>0) add("-ar",""+sr);
         int channels=number("channels",0,0,8);
-        if (channels>0) add("-ac",""+channels);
+        if (channels==4 && in(enc,"libopus","libvorbis")) add("-channel_layout:a","quad");
+        else if (channels>0) add("-ac",""+channels);
         if (!preview && !in(str("samplefmt"),"","auto","original")) add("-sample_fmt",str("samplefmt"));
     }
 
@@ -557,6 +580,10 @@ public final class Commands {
         if (video && in(vc,"hevc","h265") && ((src.width|src.height)%2!=0 || !str("crop").isEmpty()))
             vf.add("pad=ceil(iw/2)*2:ceil(ih/2)*2:0:0");
         if (ac.equals("auto")) ac=fast && af.isEmpty()?"copy":autoA(format);
+        if (audio && video && format.equals("avi") && !aviAudioAllowed(vc.equals("copy")?src.vcodec:vc,ac.equals("copy")?src.acodec:ac))
+            throw bad("Choose MP3 audio or H.264 video for this AVI export");
+        if (audio && in(format,"ts","m2ts","mts") && (ac.equals("alac") || (ac.equals("copy") && "alac".equals(src.acodec))))
+            throw bad("Choose AAC for transport streams or use MKV for Apple Lossless");
         if (video && vc.equals("copy") && (complex || !overlay.isEmpty() || !vf.isEmpty() || ((yes("tenbit") || yes("hdr")) && !src.hdr) || number("vbitrate",0,0,2000000)>0))
             throw bad("Choose a video encoder instead of Copy for these edits");
         if (audio && ac.equals("copy") && ((complex && original) || !af.isEmpty() || number("samplerate",0,0,384000)>0 || number("channels",0,0,8)>0))
