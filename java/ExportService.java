@@ -242,7 +242,7 @@ public final class ExportService extends Service {
             !(f.equals("mov")&&"av1".equals(in.vcodec))&&(mute||!in.hasAudio||"aac".equals(in.acodec))||
             f.equals("webm")&&in.vcodec.matches("vp8|vp9|av1")&&(mute||!in.hasAudio||in.acodec.matches("opus|vorbis")));
         boolean depth=any(p,"hdr tenbit")||in.hdr&&!preview;
-        String vc=requested;
+        String vc=requested.equals("libkvazaar")?"h265":requested;
         if(vc.equals("auto"))vc=f.equals("webm")?"vp9":depth&&f.matches("mp4|mov|mkv|m4v|ts|m2ts|mts")?"hevc":"h264";
         // Preserve HDR on capable encoders, but let fast cuts and remuxes retain
         // untouched packets without passing incompatible filter flags to FFmpeg.
@@ -264,7 +264,7 @@ public final class ExportService extends Service {
                 p.put("abitrate",""+audioRate);
             }
         }
-        int[] plan=Planner.plan(w,h,fps,(long)(length*1000),target,m.videoKbps,audioRate,quality<=1?0:quality==2?1:2,mode,copy,hw,vc.equals("hevc")?1:vc.equals("av1")?2:vc.equals("h264")?0:3);
+        int[] plan=Planner.plan(w,h,fps,(long)(length*1000),target,m.videoKbps,audioRate,quality<=1?0:quality==2?1:2,mode,copy,hw,vc.matches("hevc|h265")?1:vc.equals("av1")?2:vc.equals("h264")?0:3);
         if(plan[5]!=0)throw new IOException("The size target is too small for this duration and audio bitrate.");
         p.put("threads",""+plan[2]);p.putIfAbsent("crf",""+(plan[3]+(quality==4?-3:quality==0?4:0)));
         if(target>0)p.put("vbitrate",""+plan[1]);

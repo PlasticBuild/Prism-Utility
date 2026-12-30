@@ -454,6 +454,8 @@ public final class Commands {
         preview=yes("preview");
         format=preview?(video?"mp4":"m4a"):str("format",video?"mp4":"mp3").toLowerCase(Locale.US);
         String vc=preview?"h264":str("vcodec","auto");
+        // Old software presets must avoid the bundled Kvazaar's native abort on repeated exports.
+        if ("libkvazaar".equals(vc)) vc="h265";
         String ac=preview?"aac":str("acodec","auto");
         boolean muted=yes("mute") || str("acodec").equals("none") || format.equals("gif");
         String external=!mix && (video || editor) && !muted?str("externalAudio"):"";
@@ -499,9 +501,7 @@ public final class Commands {
                 in(src.transfer,"arib-std-b67","hlg","smpte2084","pq")) {
             vf.add(toSDR(src));
         }
-        if (video && vc.equals("libkvazaar"))
-            vf.add("pad=ceil(iw/8)*8:ceil(ih/8)*8:0:0");
-        else if (video && in(vc,"hevc","h265") && ((src.width|src.height)%2!=0 || !str("crop").isEmpty()))
+        if (video && in(vc,"hevc","h265") && ((src.width|src.height)%2!=0 || !str("crop").isEmpty()))
             vf.add("pad=ceil(iw/2)*2:ceil(ih/2)*2:0:0");
         if (ac.equals("auto")) ac=fast && af.isEmpty()?"copy":autoA(format);
         if (video && vc.equals("copy") && (complex || !overlay.isEmpty() || !vf.isEmpty() || ((yes("tenbit") || yes("hdr")) && !src.hdr) || number("vbitrate",0,0,2000000)>0))
