@@ -78,6 +78,10 @@ def viewer_worker_path(source):
 
 
 PATCHES = {
+    "assets/png-to-pdf-v6cqsmm_.js": (
+        "6d50fca46b19bf461cea3f7281cabeb10996ff204d4ff6aa36e816133874ff6f",
+        lambda source: source.replace("from_jpgs.pdf", "from_pngs.pdf"),
+    ),
     "pdfjs-viewer/viewer.mjs": (
         "bb951611402be61c87e63fbb8cf30c354fb386c969fe717b4998cf73eb74a2e5", viewer_worker_path
     ),
