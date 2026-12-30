@@ -175,6 +175,28 @@ final class Media implements AutoCloseable {
     }
 
     /** Width and height are display dimensions after FFmpeg's default autorotation. */
+    private static boolean hdrTransfer(String transfer) {
+        return "arib-std-b67".equals(transfer) || "smpte2084".equals(transfer);
+    }
+
+    // Some Samsung clips carry SDR container tags but PQ in the HEVC frames.
+    private static JSONObject frameColor(String path,JSONObject stream) {
+        if (path==null || !"hevc".equals(field(stream,"codec_name")) ||
+            !field(stream,"pix_fmt").contains("10") || hdrTransfer(field(stream,"color_transfer"))) return stream;
+        try {
+            var session=FFprobeKit.executeWithArguments(new String[]{"-v","error","-protocol_whitelist",
+                "file,pipe,crypto,data,concat,subfile,saf","-select_streams","V:0","-read_intervals","%+#4",
+                "-show_frames","-show_entries","frame=color_transfer,color_primaries,color_space",
+                "-of","json","-i",path});
+            JSONArray frames=new JSONObject(session.getOutput()).optJSONArray("frames");
+            if (frames!=null) for (int i=0;i<frames.length();i++) {
+                JSONObject frame=frames.optJSONObject(i);
+                if (frame!=null && hdrTransfer(field(frame,"color_transfer"))) return frame;
+            }
+        } catch (Exception ignored) {}
+        return stream;
+    }
+
     void describe(JSONObject data) {
         JSONObject format = data.optJSONObject("format");
         JSONArray streams = data.optJSONArray("streams");
@@ -205,12 +227,13 @@ final class Media implements AutoCloseable {
                 if (rot % 180 == 90) { int swap = w; w = h; h = swap; }
                 double fps = number(field(s,"avg_frame_rate"));
                 if (fps <= 0) fps = number(field(s,"r_frame_rate"));
-                String transfer = field(s,"color_transfer"), primaries = field(s,"color_primaries");
-                boolean hdr = transfer.equals("arib-std-b67") || transfer.equals("smpte2084");
+                JSONObject color = input.width==0 ? frameColor(input.path,s) : s;
+                String transfer = field(color,"color_transfer"), primaries = field(color,"color_primaries");
+                boolean hdr = hdrTransfer(transfer);
                 if (input.width == 0) {
                     input.width = w; input.height = h; input.rotation = rot; input.vcodec = codec;
                     input.fps = fps; input.hdr = hdr; input.transfer = transfer;
-                    input.primaries = primaries; input.space = field(s,"color_space");
+                    input.primaries = primaries; input.space = field(color,"color_space");
                     videoKbps = rate;
                 }
                 String frameRate = fps > 0 ? String.format(Locale.US,"%.2f fps",fps) : "";
